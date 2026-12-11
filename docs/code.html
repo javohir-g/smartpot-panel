@@ -1,0 +1,1648 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Как работает прошивка горшка</title>
+<style>
+:root{--bg:#f6f4ee;--ink:#1c2420;--mut:#5d6a64;--line:#dcd8cc;--code:#14201b;--codeink:#dfe9e4;--acc:#1e7a4a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:#0f3d2c;color:#eef6f1;padding:34px 24px 26px}
+header h1{margin:0 0 8px;font-size:30px;line-height:1.2}
+header p{margin:0;max-width:820px;color:#c3d8cd}
+.wrap{display:grid;grid-template-columns:220px minmax(0,1fr);gap:28px;max-width:1400px;margin:0 auto;padding:24px}
+nav{position:sticky;top:16px;align-self:start;display:flex;flex-direction:column;gap:2px}
+nav a{color:var(--ink);text-decoration:none;padding:6px 10px;border-radius:8px;font-size:14px}
+nav a:hover{background:#e7e3d7}
+h2{font-size:23px;margin:34px 0 4px}
+h3{font-size:18px;margin:22px 0 4px}
+.file{font:13px ui-monospace,Consolas,monospace;color:var(--acc);margin:0 0 6px}
+.intro{max-width:880px;color:#2b3631}
+code{font:0.9em ui-monospace,Consolas,monospace;background:#e9e5d8;padding:1px 4px;border-radius:4px}
+.blk{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:12px 0;background:#fff}
+pre.code{margin:0;background:var(--code);color:var(--codeink);padding:12px 14px;overflow-x:auto;font:12.5px/1.55 ui-monospace,Consolas,monospace}
+pre.code code{background:none;padding:0;font:inherit;white-space:pre}
+.ln{display:inline-block;width:3.2em;color:#6f8a7e;user-select:none}
+.exp{padding:12px 16px}
+.exp p{margin:4px 0 0;font-size:15px}
+.exp code{background:#eef0ea}
+.rng{font:600 12px ui-monospace,Consolas,monospace;color:var(--mut)}
+.flow{display:grid;gap:10px;max-width:880px;margin:12px 0}
+.st{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+.st span{display:block;color:var(--mut);font-size:14px;margin-top:2px}
+.st ol{margin:6px 0 0;padding-left:22px}
+.st li{margin:2px 0}
+table{border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:14px}
+th,td{padding:7px 12px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--mut);font-weight:600}
+@media(max-width:1000px){.blk{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.wrap{grid-template-columns:minmax(0,1fr);padding:14px}nav{position:static;flex-direction:row;flex-wrap:wrap}header h1{font-size:24px}}
+</style></head><body>
+<header><h1>Как работает прошивка умного горшка</h1>
+<p>Разбор кода по кускам: слева настоящие строки из файлов проекта с номерами, справа — что они делают. Сначала общая картина, потом файлы в порядке важности.</p></header>
+<div class="wrap"><nav><a href="#ov">Общая картина</a><a href="#s0">config.h</a><a href="#s1">main.cpp</a><a href="#s2">plant.cpp</a><a href="#s3">emotions.cpp</a><a href="#s4">info_panel.cpp</a><a href="#s5">web.cpp</a><a href="#s6">weather.cpp</a><a href="#s7">mqtt_link.cpp</a></nav><main>
+<section id="ov"><h2>Как всё устроено</h2>
+<p class="intro">Прошивка — это несколько модулей, и у каждого свой файл. <code>main.cpp</code> по кругу даёт каждому модулю немного поработать. Один проход цикла занимает около 10–15 мс, поэтому всё выглядит одновременным.</p>
+<div class="flow">
+ <div class="st"><b>setup()</b> — один раз при включении<span>экран → датчики и настройки → Wi-Fi и сервер → погода → MQTT → нижняя панель</span></div>
+ <div class="st loop"><b>loop()</b> — бесконечно, каждые ~10 мс
+  <ol>
+   <li><b>web::loop</b> — ответить на запросы панели, следить за Wi-Fi</li>
+   <li><b>weather::loop</b> — время из интернета, погода раз в 15 мин</li>
+   <li><b>mqtt_link::loop</b> — брокер (сейчас выключен)</li>
+   <li><b>plant::update</b> — датчики раз в 2 с, насос, автополив, история</li>
+   <li><b>кнопки</b> — BOOT и сенсорная: касание, 2 с, 6 с</li>
+   <li><b>экран Wi-Fi</b> — если нужен QR или адрес, рисуется он и проход заканчивается</li>
+   <li><b>эмоция</b> — выбрать по датчикам, иногда запустить сценку</li>
+   <li><b>drawMood</b> — кадр лица, <b>info::draw</b> — нижняя панель</li>
+  </ol></div>
+</div>
+<h3>Путь одного показания</h3>
+<p class="intro">Датчик почвы → <code>plant::readSensors</code> раз в 2 с (АЦП → проценты по калибровке) → <code>Readings R</code> → оттуда его берут: эмоция (<code>selectMood</code>), нижняя панель (<code>pageSensors</code>), веб-панель (<code>/api/state</code>), MQTT (<code>buildSensor</code>) и автополив (сравнение с порогом).</p>
+<h3>Что где хранится</h3>
+<table><tr><th>Где</th><th>Что</th><th>После перезагрузки</th></tr>
+<tr><td>flash, раздел «pot»</td><td>настройки полива и калибровка</td><td>сохраняется</td></tr>
+<tr><td>flash, «wifi»</td><td>имя и пароль сети</td><td>сохраняется</td></tr>
+<tr><td>flash, «ui»</td><td>страница экрана, автолистание</td><td>сохраняется</td></tr>
+<tr><td>flash, «svc»</td><td>город, часовой пояс</td><td>сохраняется</td></tr>
+<tr><td>flash, «mqtt»</td><td>последний ts команды</td><td>сохраняется</td></tr>
+<tr><td>память</td><td>история графиков, журнал, имитация</td><td>начинается заново</td></tr>
+</table>
+<h3>Что собирается до компиляции</h3>
+<p class="intro">PlatformIO перед сборкой запускает скрипты из <code>tools/</code>: <code>embed_web.py</code> превращает <code>web/panel.html</code> и <code>web/setup.html</code> в строки внутри прошивки (<code>include/web_page.h</code>), <code>patch_tft_espi.py</code> подправляет библиотеку экрана. Рисунки лиц, иконки и шрифт заранее сгенерированы скриптами <code>gen_faces.py</code>, <code>gen_icons.py</code>, <code>gen_fonts.py</code>. Файл <code>src/face.cpp</code> — старый вариант рисования лица, сейчас не вызывается.</p>
+</section> <section id="s0"><h2>config.h — все настройки в одном месте</h2><p class="file">include/config.h</p><p class="intro">Здесь нет кода, только <code>#define</code>: компилятор подставляет эти значения везде, где встречается имя. Поменяли число — пересобрали — прошивка ведёт себя иначе.</p><div class="blk"><pre class="code"><code><span class="ln">1</span>#pragma once</code></pre><div class="exp"><div class="rng">строка 1</div><p><code>#pragma once</code> — файл подключается только один раз, даже если его включают несколько модулей.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">3</span>// ===================== Wi-Fi =====================
+<span class="ln">4</span>// Оставьте WIFI_SSID пустым — горшок поднимет свою точку доступа.
+<span class="ln">5</span>#define WIFI_SSID      &quot;&quot;
+<span class="ln">6</span>#define WIFI_PASSWORD  &quot;&quot;
+<span class="ln">7</span>#define AP_SSID        &quot;SmartPot&quot;
+<span class="ln">8</span>#define AP_PASSWORD    &quot;smartpot123&quot;   // минимум 8 символов</code></pre><div class="exp"><div class="rng">строки 3–8</div><p>Начальная сеть Wi-Fi. Пустая — значит при первом включении горшок поднимет свою точку доступа <b>SmartPot</b> с паролем <b>smartpot123</b> и покажет QR-код для настройки.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">10</span>// ===================== Пины (ESP32-C3 Super Mini) =====================
+<span class="ln">11</span>// Экран ST7789 — в platformio.ini: SCL 4, SDA 6, CS 7, DC 5, RES 10, BLK 3
+<span class="ln">12</span>#define PIN_BUTTON      9    // встроенная кнопка BOOT на плате
+<span class="ln">13</span>// Сенсорная кнопка TTP223: OUT -&gt; резистор 1 кОм -&gt; GPIO21. GPIO21 при загрузке выдаёт лог
+<span class="ln">14</span>// загрузчика, резистор ограничивает ток, пока оба выхода спорят. Делает то же, что BOOT.
+<span class="ln">15</span>#define PIN_TOUCH       21
+<span class="ln">16</span>#define TOUCH_ACTIVE_LEVEL HIGH   // TTP223 по умолчанию: касание = HIGH (перемычка A не запаяна)</code></pre><div class="exp"><div class="rng">строки 10–16</div><p>Пины кнопок. <code>PIN_BUTTON 9</code> — встроенная кнопка BOOT. <code>PIN_TOUCH 21</code> — сенсорная кнопка TTP223. <code>TOUCH_ACTIVE_LEVEL HIGH</code> — при касании на выходе TTP223 появляется «1».</p></div></div><div class="blk"><pre class="code"><code><span class="ln">17</span>#define PIN_SOIL        1    // ёмкостный датчик влажности почвы (ADC1)
+<span class="ln">18</span>#define PIN_DHT         2    // DHT11/DHT22 (температура/влажность воздуха)
+<span class="ln">19</span>#define DHT_TYPE        DHT11   // DHT11 (синий) или DHT22 (белый)
+<span class="ln">20</span>#define PIN_PUMP        20   // IN1 драйвера MX1508 (ШИМ); нужен резистор 10 кОм IN1–GND
+<span class="ln">21</span>// Аккумулятор: делитель 100к/100к от «+» аккумулятора на GPIO0 (АЦП), середина — на пин.
+<span class="ln">22</span>#define PIN_BATTERY     0
+<span class="ln">23</span>#define BATTERY_DIVIDER 2.0f   // (R1 + R2) / R2</code></pre><div class="exp"><div class="rng">строки 17–23</div><p>Датчики: почва на GPIO1 (это канал АЦП1, работает вместе с Wi-Fi), датчик воздуха на GPIO2 и его тип <code>DHT11</code>, насос на GPIO20, делитель аккумулятора на GPIO0. <code>BATTERY_DIVIDER 2.0</code> — делитель 100к/100к делит напряжение пополам, поэтому измеренное умножаем на 2.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">25</span>// Насос через драйвер MX1508, канал A: IN1 &lt;- PIN_PUMP (ШИМ), IN2 -&gt; GND, насос на MOTOR-A.
+<span class="ln">26</span>// Питание драйвера («+»/«−») — та же линия 5 В, что и у платы.
+<span class="ln">27</span>// 1 — ШИМ с плавным пуском (MX1508, L298N, MOSFET); 0 — простое включение (реле).
+<span class="ln">28</span>#define PUMP_PWM          1
+<span class="ln">29</span>// Мощность насоса, %. MX1508 почти не теряет напряжение, при 5 В питания на насосе
+<span class="ln">30</span>// в среднем ≈ 4.8 × PUMP_POWER_PCT / 100 В. 80 % ≈ 3.8 В — бережно для насоса на 3–5 В.
+<span class="ln">31</span>#define PUMP_POWER_PCT    80
+<span class="ln">32</span>#define PUMP_SOFTSTART_MS 300    // плавный разгон
+<span class="ln">33</span>#define PUMP_PWM_HZ       1000   // писк насоса мешает — попробуйте 20000
+<span class="ln">34</span>// Только для PUMP_PWM 0: реле с низким активным уровнем? Поставьте LOW.
+<span class="ln">35</span>#define PUMP_ACTIVE_LEVEL HIGH</code></pre><div class="exp"><div class="rng">строки 25–35</div><p>Как управлять насосом. <code>PUMP_PWM 1</code> — через ШИМ (быстрое включение-выключение, средняя мощность регулируется). <code>PUMP_POWER_PCT 80</code> — максимум 80 % мощности. <code>PUMP_SOFTSTART_MS 300</code> — разгон за 0.3 с. <code>PUMP_PWM_HZ 1000</code> — частота ШИМ. <code>PUMP_ACTIVE_LEVEL</code> нужен только для реле (без ШИМ).</p></div></div><div class="blk"><pre class="code"><code><span class="ln">37</span>// Что подключено: 1 — есть, 0 — нет. Пока ни одного датчика нет,
+<span class="ln">38</span>// экран листает эмоции по кругу (демо), а панель пишет «не подключён».
+<span class="ln">39</span>#define HAS_SOIL         1   // датчик влажности почвы
+<span class="ln">40</span>#define HAS_DHT          1   // датчик воздуха DHT11/DHT22
+<span class="ln">41</span>#define HAS_PUMP         0   // насос
+<span class="ln">42</span>#define HAS_BATTERY      0   // аккумулятор через делитель на PIN_BATTERY
+<span class="ln">43</span>#define HAS_TOUCH        1   // сенсорная кнопка TTP223 на PIN_TOUCH
+<span class="ln">44</span>#define HAS_MQTT         0   // MQTT-брокер: сначала заполните include/secrets.h</code></pre><div class="exp"><div class="rng">строки 37–44</div><p>Флажки «что подключено». Сейчас: почва 1, воздух 1, насос 0, аккумулятор 0, кнопка 1, MQTT 0. Если флажок 0, код для этого модуля не работает: например, при <code>HAS_PUMP 0</code> насос не включится, а панель покажет «не подключён».</p></div></div><div class="blk"><pre class="code"><code><span class="ln">46</span>// История для графиков панели: точка раз в 5 минут, 288 точек = сутки
+<span class="ln">47</span>#define HISTORY_STEP_S   300
+<span class="ln">48</span>#define HISTORY_LEN      288</code></pre><div class="exp"><div class="rng">строки 46–48</div><p>История для графиков: точка раз в 300 с (5 минут), 288 точек — ровно сутки. Хранится в оперативной памяти, после перезагрузки начинается заново.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">50</span>// Стиль лица (рисунки в tools/gen_faces.py): 0 — гладкие контуры с «рыбьим глазом»,
+<span class="ln">51</span>//                                            1 — LED-матрица из квадратиков
+<span class="ln">52</span>#define FACE_STYLE_PIXEL 1
+<span class="ln">53</span> 
+<span class="ln">54</span>// Лицо — квадрат вверху вертикального экрана 170x320, ниже — показания датчиков
+<span class="ln">55</span>#define FACE_AREA_X 0
+<span class="ln">56</span>#define FACE_AREA_Y 0
+<span class="ln">57</span>#define FACE_AREA_W 170
+<span class="ln">58</span>#define FACE_AREA_H 170
+<span class="ln">59</span> 
+<span class="ln">60</span>// Экран вертикальный: 0 = разъём/шлейф снизу, 2 = сверху (поворот на 180°)
+<span class="ln">61</span>#define SCREEN_ROTATION 0</code></pre><div class="exp"><div class="rng">строки 50–61</div><p>Внешний вид лица: <code>FACE_STYLE_PIXEL 1</code> — лицо из квадратиков (LED-матрица). Лицо занимает квадрат 170×170 вверху экрана. <code>SCREEN_ROTATION 0</code> — экран вертикальный, шлейф снизу.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">63</span>// ===================== Значения по умолчанию =====================
+<span class="ln">64</span>// (будут меняться через веб-интерфейс и сохраняться во flash)
+<span class="ln">65</span>#define DEF_SOIL_DRY_RAW     3000  // сырое значение АЦП в сухой почве / на воздухе
+<span class="ln">66</span>#define DEF_SOIL_WET_RAW     1300  // сырое значение АЦП в стакане воды
+<span class="ln">67</span>#define DEF_THRESHOLD_PCT    35    // поливать, если влажность ниже, %
+<span class="ln">68</span>#define DEF_PUMP_SECONDS     4     // длительность одного полива
+<span class="ln">69</span>#define DEF_COOLDOWN_MIN     30    // пауза между поливами
+<span class="ln">70</span>#define DEF_AUTO_WATER       true</code></pre><div class="exp"><div class="rng">строки 63–70</div><p>Начальные настройки, пока их не поменяли в панели: сырое значение АЦП «сухо» 3000 и «в воде» 1300, порог автополива 35 %, полив 4 с, пауза между поливами 30 мин, автополив включён. После изменения в панели они хранятся во flash.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">72</span>#define PUMP_MAX_SECONDS     20    // жёсткий предел — защита от потопа
+<span class="ln">73</span>#define SENSOR_INTERVAL_MS   2000</code></pre><div class="exp"><div class="rng">строки 72–73</div><p><code>PUMP_MAX_SECONDS 20</code> — жёсткий предел: насос никогда не работает дольше 20 с, что бы ни пришло из панели или MQTT. <code>SENSOR_INTERVAL_MS 2000</code> — датчики опрашиваются раз в 2 с.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">75</span>#if HAS_BATTERY &amp;&amp; defined(TFT_BL) &amp;&amp; TFT_BL == PIN_BATTERY
+<span class="ln">76</span>#error &quot;PIN_BATTERY совпадает с пином подсветки TFT_BL&quot;
+<span class="ln">77</span>#endif</code></pre><div class="exp"><div class="rng">строки 75–77</div><p>Проверка при сборке: если пин аккумулятора совпал с пином подсветки экрана, сборка остановится с ошибкой. Так нельзя случайно собрать нерабочую прошивку.</p></div></div></section><section id="s1"><h2>main.cpp — главный цикл</h2><p class="file">src/main.cpp</p><p class="intro">Любая прошивка Arduino состоит из двух функций: <code>setup()</code> выполняется один раз при включении, <code>loop()</code> — бесконечно по кругу. Здесь в <code>loop()</code> по очереди даётся слово каждому модулю: веб-сервер, погода, MQTT, датчики, кнопки, экран. Ни один модуль не ждёт подолгу, поэтому всё работает «одновременно».</p><div class="blk"><pre class="code"><code><span class="ln">1</span>// Умный горшок: вертикальный экран ST7789 1.9&quot; 170x320 (сверху лицо, снизу датчики),
+<span class="ln">2</span>// датчики, насос и веб-панель.
+<span class="ln">3</span>// Пока ни один датчик не включён в config.h — эмоции листаются по кругу (демо).
+<span class="ln">4</span>// Кнопка BOOT: коротко — следующая страница нижней панели, 2 с — показать адрес панели,
+<span class="ln">5</span>// 6 с — забыть Wi-Fi и вернуться к настройке по QR-коду.</code></pre><div class="exp"><div class="rng">строки 1–5</div><p>Комментарий-шапка: что делает прошивка и как работает кнопка.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">6</span>#include &lt;Arduino.h&gt;
+<span class="ln">7</span>#include &lt;TFT_eSPI.h&gt;
+<span class="ln">8</span>#include &quot;config.h&quot;
+<span class="ln">9</span>#include &quot;emotions.h&quot;
+<span class="ln">10</span>#include &quot;plant.h&quot;
+<span class="ln">11</span>#include &quot;web.h&quot;
+<span class="ln">12</span>#include &quot;info_panel.h&quot;
+<span class="ln">13</span>#include &quot;weather.h&quot;
+<span class="ln">14</span>#include &quot;mqtt_link.h&quot;</code></pre><div class="exp"><div class="rng">строки 6–14</div><p>Подключение библиотек: <code>Arduino.h</code> — базовые функции (<code>millis</code>, <code>digitalRead</code>…), <code>TFT_eSPI.h</code> — драйвер экрана. Остальное — модули самого проекта: настройки, эмоции, растение, веб, нижняя панель, погода, MQTT.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">16</span>TFT_eSPI tft;</code></pre><div class="exp"><div class="rng">строка 16</div><p>Объект экрана. Через него рисуется всё: лицо, панель, QR-коды. Пины экрана заданы в <code>platformio.ini</code>.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">18</span>static const uint32_t DEMO_STEP_MS   = 5000;
+<span class="ln">19</span>static const uint32_t MANUAL_HOLD_MS = 30000;
+<span class="ln">20</span>static const uint32_t HELLO_MS       = 3000;</code></pre><div class="exp"><div class="rng">строки 18–20</div><p>Константы времени: в демо-режиме эмоции меняются каждые 5 с; эмоцию, выбранную в панели, держим 30 с; приветствие после включения — 3 с.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">22</span>static Mood mood = MOOD_HELLO, manualMood = MOOD_HELLO;
+<span class="ln">23</span>static uint32_t lastStep = 0, manualUntil = 0, bootAt = 0;
+<span class="ln">24</span>static bool manual = false, lastBtn = HIGH;
+<span class="ln">25</span>static uint32_t btnDown = 0, nextGagAt = 0;
+<span class="ln">26</span>static int lastGag = -1;</code></pre><div class="exp"><div class="rng">строки 22–26</div><p>Переменные состояния. <code>mood</code> — эмоция на экране сейчас. <code>manual*</code> — эмоция, выбранная вручную в панели, и до какого момента её держать. <code>lastBtn</code>, <code>btnDown</code> — для кнопки: прошлое состояние и когда нажали. <code>nextGagAt</code>, <code>lastGag</code> — когда показать следующую сценку (подмигнуть, зевнуть) и какая была прошлой. <code>static</code> значит «видна только в этом файле».</p></div></div><div class="blk"><pre class="code"><code><span class="ln">28</span>Mood currentMood() { return mood; }
+<span class="ln">29</span>bool demoMode() { return !plant::anySensor(); }
+<span class="ln">30</span>void showMoodFor(Mood m, uint32_t ms) { manual = true; manualMood = m; manualUntil = millis() + ms; }</code></pre><div class="exp"><div class="rng">строки 28–30</div><p>Три маленькие функции для других модулей. <code>currentMood()</code> — какая эмоция на экране (её отдаёт панель и MQTT). <code>demoMode()</code> — демо, если ни одного датчика нет. <code>showMoodFor()</code> — показать эмоцию вручную на заданное время (кнопки эмоций в панели).</p></div></div><div class="blk"><pre class="code"><code><span class="ln">32</span>static Mood pickMood(uint32_t now) {
+<span class="ln">33</span>  if (manual &amp;&amp; (int32_t)(now - manualUntil) &lt; 0) return manualMood;
+<span class="ln">34</span>  manual = false;
+<span class="ln">35</span>  if (now - bootAt &lt; HELLO_MS) return MOOD_HELLO;
+<span class="ln">36</span>  if (!demoMode()) return selectMood(plant::state());
+<span class="ln">37</span>  if (now - lastStep &gt;= DEMO_STEP_MS) { lastStep = now; return (Mood)((mood + 1) % MOOD_COUNT); }
+<span class="ln">38</span>  return mood;
+<span class="ln">39</span>}</code></pre><div class="exp"><div class="rng">строки 32–39</div><p>Выбор эмоции на этот кадр, по приоритету:<br>1) если в панели выбрали эмоцию и время не вышло — её;<br>2) первые 3 с после включения — HELLO;<br>3) если датчики есть — эмоцию по показаниям (<code>selectMood</code> в emotions.cpp);<br>4) иначе демо: каждые 5 с следующая эмоция по кругу (<code>% MOOD_COUNT</code> — после последней снова первая).<br>Запись <code>(int32_t)(now - manualUntil) &lt; 0</code> — правильное сравнение времени, которое не ломается, когда <code>millis()</code> переполняется (раз в 49 дней).</p></div></div><div class="blk"><pre class="code"><code><span class="ln">41</span>void setup() {
+<span class="ln">42</span>  Serial.begin(115200);
+<span class="ln">43</span>  pinMode(PIN_BUTTON, INPUT_PULLUP);
+<span class="ln">44</span>  if (HAS_TOUCH) pinMode(PIN_TOUCH, INPUT_PULLDOWN);</code></pre><div class="exp"><div class="rng">строки 41–44</div><p><code>Serial.begin(115200)</code> — включить лог в USB на скорости 115200. Кнопка BOOT: вход с подтяжкой к 3.3 В (<code>INPUT_PULLUP</code>), поэтому отпущенная читается как HIGH, нажатая — LOW. Сенсорная кнопка: вход с подтяжкой к земле (<code>INPUT_PULLDOWN</code>), чтобы без модуля пин стабильно читался как LOW.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">46</span>  tft.init();
+<span class="ln">47</span>  tft.setRotation(SCREEN_ROTATION);
+<span class="ln">48</span>  tft.fillScreen(TFT_BLACK);</code></pre><div class="exp"><div class="rng">строки 46–48</div><p>Запуск экрана, поворот и заливка чёрным.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">50</span>  Serial.println(&quot;Smart pot&quot;);
+<span class="ln">51</span>  plant::begin();
+<span class="ln">52</span>  web::begin();
+<span class="ln">53</span>  weather::begin();
+<span class="ln">54</span>  mqtt_link::begin();
+<span class="ln">55</span>  info::begin();</code></pre><div class="exp"><div class="rng">строки 50–55</div><p>Запуск модулей по очереди: растение (датчики, насос, настройки), веб (Wi-Fi и сервер), погода, MQTT, нижняя панель (какая страница была выбрана).</p></div></div><div class="blk"><pre class="code"><code><span class="ln">58</span>void loop() {
+<span class="ln">59</span>  uint32_t now = millis();
+<span class="ln">60</span>  web::loop();
+<span class="ln">61</span>  weather::loop();
+<span class="ln">62</span>  mqtt_link::loop();
+<span class="ln">63</span>  plant::update(now);</code></pre><div class="exp"><div class="rng">строки 58–63</div><p>Начало каждого прохода цикла. <code>now</code> — сколько миллисекунд прошло с включения. Каждый модуль делает свою маленькую часть работы и сразу возвращается: веб-сервер отвечает на запросы, погода проверяет, не пора ли обновиться, MQTT принимает сообщения, растение читает датчики и управляет насосом.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">65</span>  // BOOT и сенсорная кнопка работают одинаково: касание — следующий экран,
+<span class="ln">66</span>  // 2 с — адрес панели, 6 с — сброс Wi-Fi. btn: HIGH — отпущена, LOW — нажата.
+<span class="ln">67</span>  bool pressed = digitalRead(PIN_BUTTON) == LOW || (HAS_TOUCH &amp;&amp; digitalRead(PIN_TOUCH) == TOUCH_ACTIVE_LEVEL);
+<span class="ln">68</span>  bool btn = pressed ? LOW : HIGH;</code></pre><div class="exp"><div class="rng">строки 65–68</div><p>Обе кнопки сводятся к одному «нажато / отпущено». Нажато, если BOOT в LOW или сенсорная в HIGH. Дальше <code>btn</code> хранит это в том же виде, что у BOOT (LOW = нажата), чтобы остальной код не менять.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">69</span>  if (lastBtn == HIGH &amp;&amp; btn == LOW) btnDown = now;</code></pre><div class="exp"><div class="rng">строка 69</div><p>Момент нажатия (было отпущено, стало нажато) — запоминаем время в <code>btnDown</code>.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">70</span>  if (btn == LOW &amp;&amp; btnDown &amp;&amp; now - btnDown &gt; 6000) {        // держат 6 с
+<span class="ln">71</span>    tft.fillScreen(TFT_BLACK); tft.setTextDatum(MC_DATUM);
+<span class="ln">72</span>    tft.setTextColor(TFT_WHITE, TFT_BLACK); tft.drawString(&quot;Wi-Fi reset&quot;, tft.width() / 2, tft.height() / 2, 4);
+<span class="ln">73</span>    web::forgetWifi();
+<span class="ln">74</span>  }</code></pre><div class="exp"><div class="rng">строки 70–74</div><p>Держат дольше 6 с — сброс Wi-Fi: надпись на экране, стираем сохранённую сеть и перезагружаемся в режим настройки по QR.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">75</span>  if (lastBtn == LOW &amp;&amp; btn == HIGH &amp;&amp; btnDown) {
+<span class="ln">76</span>    uint32_t held = now - btnDown; btnDown = 0;
+<span class="ln">77</span>    if (held &gt; 2000) web::showAddress(20000);
+<span class="ln">78</span>    else if (held &gt; 30) info::nextPage();
+<span class="ln">79</span>  }</code></pre><div class="exp"><div class="rng">строки 75–79</div><p>Момент отпускания. Считаем, сколько держали: больше 2 с — показать адрес панели на 20 с; от 30 мс до 2 с — следующая страница внизу. Порог 30 мс отсекает дребезг контактов.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">80</span>  lastBtn = btn;</code></pre><div class="exp"><div class="rng">строка 80</div><p>Запоминаем состояние кнопки для следующего прохода.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">82</span>  // Wi-Fi занимает экран: QR для настройки, «подключаюсь», адрес панели
+<span class="ln">83</span>  static bool faceShown = false;
+<span class="ln">84</span>  if (web::drawScreen(tft)) { faceShown = false; bootAt = now; delay(10); return; }</code></pre><div class="exp"><div class="rng">строки 82–84</div><p>Если сейчас нужен экран Wi-Fi (QR настройки, «Connecting», адрес панели), рисует его веб-модуль, а лицо в этот проход не рисуем. <code>faceShown = false</code> — когда экран Wi-Fi уйдёт, лицо и панель надо нарисовать заново целиком.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">86</span>  Mood m = pickMood(now);
+<span class="ln">87</span>  if (m != mood) { mood = m; Serial.printf(&quot;Эмоция %u: %s\n&quot;, mood, moodName(mood)); }</code></pre><div class="exp"><div class="rng">строки 86–87</div><p>Выбираем эмоцию; если она сменилась — пишем в лог.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">89</span>  // время от времени — случайная сценка (подмигнуть, зевнуть, чихнуть…), если настроение спокойное
+<span class="ln">90</span>  if (!nextGagAt) nextGagAt = now + gagPauseMs();
+<span class="ln">91</span>  if (currentGag() &lt; 0 &amp;&amp; (int32_t)(now - nextGagAt) &gt;= 0) {
+<span class="ln">92</span>    if (gagAllowed(mood) &amp;&amp; !manual) {
+<span class="ln">93</span>      int g; do g = random(gagCount()); while (g == lastGag &amp;&amp; gagCount() &gt; 1);
+<span class="ln">94</span>      playGag(g); lastGag = g;
+<span class="ln">95</span>      Serial.printf(&quot;Сценка: %s\n&quot;, gagName(g));
+<span class="ln">96</span>    }
+<span class="ln">97</span>    nextGagAt = now + gagPauseMs();
+<span class="ln">98</span>  }</code></pre><div class="exp"><div class="rng">строки 89–98</div><p>Сценки — короткие анимации поверх эмоции. Когда наступает время <code>nextGagAt</code> и сценка сейчас не идёт: если эмоция спокойная (сценки разрешены) и эмоция не выбрана вручную — выбираем случайную сценку, но не ту же, что в прошлый раз, и запускаем. Следующее время — случайная пауза (диапазон задан в рисунках лиц).</p></div></div><div class="blk"><pre class="code"><code><span class="ln">100</span>  if (!faceShown) {                       // после экранов Wi-Fi: лицо и панель заново
+<span class="ln">101</span>    tft.fillScreen(TFT_BLACK);
+<span class="ln">102</span>    resetMoodScreen();
+<span class="ln">103</span>    info::draw(tft, true);
+<span class="ln">104</span>    faceShown = true;
+<span class="ln">105</span>  }</code></pre><div class="exp"><div class="rng">строки 100–105</div><p>После экранов Wi-Fi: очистить экран и нарисовать лицо и панель полностью.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">106</span>  drawMood(tft, mood, now / 1000.0f);
+<span class="ln">107</span>  info::draw(tft, false);
+<span class="ln">108</span>  delay(10);</code></pre><div class="exp"><div class="rng">строки 106–108</div><p>Каждый проход: нарисовать кадр лица (время в секундах задаёт кадр анимации) и обновить нижнюю панель, если пора. <code>delay(10)</code> — пауза 10 мс, примерно 60–90 проходов в секунду.</p></div></div></section><section id="s2"><h2>plant.cpp — датчики, насос, автополив</h2><p class="file">src/plant.cpp</p><p class="intro">Модуль «растения»: читает датчики, считает проценты, включает и выключает насос, решает про автополив, хранит настройки во flash, историю для графиков и журнал событий.</p><div class="blk"><pre class="code"><code><span class="ln">1</span>#include &quot;plant.h&quot;
+<span class="ln">2</span>#include &quot;config.h&quot;
+<span class="ln">3</span>#include &lt;Preferences.h&gt;
+<span class="ln">4</span>#include &lt;DHT.h&gt;
+<span class="ln">5</span>#include &lt;stdarg.h&gt;</code></pre><div class="exp"><div class="rng">строки 1–5</div><p>Подключения: свой заголовок, настройки, <code>Preferences</code> (хранение во flash), библиотека DHT, <code>stdarg.h</code> для функции журнала с переменным числом аргументов.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">7</span>namespace plant {</code></pre><div class="exp"><div class="rng">строка 7</div><p>Всё ниже лежит в пространстве имён <code>plant</code>, снаружи вызывается как <code>plant::update()</code> и т. п.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">9</span>static Settings S;
+<span class="ln">10</span>static Readings R;
+<span class="ln">11</span>static Preferences prefs;
+<span class="ln">12</span>static DHT dht(PIN_DHT, DHT_TYPE);
+<span class="ln">13</span>static uint8_t dhtFails = 0;</code></pre><div class="exp"><div class="rng">строки 9–13</div><p>Состояние модуля: <code>S</code> — настройки, <code>R</code> — последние показания, <code>prefs</code> — доступ к flash, <code>dht</code> — объект датчика воздуха на пине <code>PIN_DHT</code> с типом <code>DHT_TYPE</code> (DHT11). <code>dhtFails</code> — сколько раз подряд датчик не ответил.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">15</span>static uint32_t lastRead = 0, lastHist = 0;
+<span class="ln">16</span>static bool pumpOn = false;
+<span class="ln">17</span>static uint32_t pumpStart = 0, pumpDur = 0, lastWaterEnd = 0;
+<span class="ln">18</span>static bool everWatered = false;
+<span class="ln">19</span>static uint16_t waterCnt = 0;</code></pre><div class="exp"><div class="rng">строки 15–19</div><p>Таймеры и насос: когда последний раз читали датчики и писали историю; работает ли насос, когда включили, на сколько, когда закончился прошлый полив; поливали ли вообще и сколько раз.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">21</span>static HistPoint hist[HISTORY_LEN];
+<span class="ln">22</span>static int histHead = 0, histCnt = 0;
+<span class="ln">23</span>static const int EV_LEN = 16;
+<span class="ln">24</span>static PlantEvent ev[EV_LEN];
+<span class="ln">25</span>static int evHead = 0, evCnt = 0;</code></pre><div class="exp"><div class="rng">строки 21–25</div><p>Кольцевые буферы. История — 288 точек; когда массив заполнен, новая точка пишется поверх самой старой. Журнал событий — последние 16 событий.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">27</span>static const uint32_t JUST_WATERED_MS = 60000;
+<span class="ln">28</span>static SimValues SIMV = {false, 45, 23, 50, 76};
+<span class="ln">29</span>static float batFilt = NAN;</code></pre><div class="exp"><div class="rng">строки 27–29</div><p>60 с после полива растение «радуется» (эмоция LOVE). <code>SIMV</code> — значения имитации из панели. <code>batFilt</code> — сглаженное напряжение аккумулятора.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">31</span>void logEvent(const char* fmt, ...) {
+<span class="ln">32</span>  PlantEvent&amp; e = ev[evHead];
+<span class="ln">33</span>  e.t = millis() / 1000;
+<span class="ln">34</span>  va_list ap; va_start(ap, fmt);
+<span class="ln">35</span>  vsnprintf(e.text, sizeof(e.text), fmt, ap);
+<span class="ln">36</span>  va_end(ap);
+<span class="ln">37</span>  evHead = (evHead + 1) % EV_LEN;
+<span class="ln">38</span>  if (evCnt &lt; EV_LEN) evCnt++;
+<span class="ln">39</span>  Serial.printf(&quot;[событие] %s\n&quot;, e.text);
+<span class="ln">40</span>}</code></pre><div class="exp"><div class="rng">строки 31–40</div><p>Записать событие в журнал: время в секундах с включения и текст. Работает как <code>printf</code>: <code>logEvent("Полив %u с", 4)</code>. Голова кольца сдвигается, счётчик растёт до 16. Событие дублируется в лог USB.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">42</span>int eventCount() { return evCnt; }
+<span class="ln">43</span>const PlantEvent&amp; event(int i) { return ev[(evHead - 1 - i + EV_LEN * 2) % EV_LEN]; }
+<span class="ln">44</span> 
+<span class="ln">45</span>int historyCount() { return histCnt; }
+<span class="ln">46</span>const HistPoint&amp; history(int i) { return hist[(histHead - histCnt + i + HISTORY_LEN) % HISTORY_LEN]; }</code></pre><div class="exp"><div class="rng">строки 42–46</div><p>Чтение колец. <code>event(0)</code> — самое новое событие, <code>history(0)</code> — самая старая точка. Остаток от деления <code>%</code> заворачивает индекс по кругу.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">48</span>static void loadSettings() {
+<span class="ln">49</span>  prefs.begin(&quot;pot&quot;, true);
+<span class="ln">50</span>  S.soilDryRaw   = prefs.getUShort(&quot;dry&quot;,  DEF_SOIL_DRY_RAW);
+<span class="ln">51</span>  S.soilWetRaw   = prefs.getUShort(&quot;wet&quot;,  DEF_SOIL_WET_RAW);
+<span class="ln">52</span>  S.thresholdPct = prefs.getUChar (&quot;thr&quot;,  DEF_THRESHOLD_PCT);
+<span class="ln">53</span>  S.pumpSeconds  = prefs.getUChar (&quot;sec&quot;,  DEF_PUMP_SECONDS);
+<span class="ln">54</span>  S.cooldownMin  = prefs.getUShort(&quot;cool&quot;, DEF_COOLDOWN_MIN);
+<span class="ln">55</span>  S.autoWater    = prefs.getBool  (&quot;auto&quot;, DEF_AUTO_WATER);
+<span class="ln">56</span>  prefs.end();
+<span class="ln">57</span>}</code></pre><div class="exp"><div class="rng">строки 48–57</div><p>Чтение настроек из flash (раздел «pot»). Если значения ещё нет — берётся значение по умолчанию из config.h.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">59</span>void saveSettings() {
+<span class="ln">60</span>  S.thresholdPct = constrain(S.thresholdPct, 1, 95);
+<span class="ln">61</span>  S.pumpSeconds  = constrain(S.pumpSeconds, 1, PUMP_MAX_SECONDS);
+<span class="ln">62</span>  S.soilDryRaw   = constrain(S.soilDryRaw, 0, 4095);
+<span class="ln">63</span>  S.soilWetRaw   = constrain(S.soilWetRaw, 0, 4095);
+<span class="ln">64</span>  prefs.begin(&quot;pot&quot;, false);
+<span class="ln">65</span>  prefs.putUShort(&quot;dry&quot;, S.soilDryRaw);
+<span class="ln">66</span>  prefs.putUShort(&quot;wet&quot;, S.soilWetRaw);
+<span class="ln">67</span>  prefs.putUChar (&quot;thr&quot;, S.thresholdPct);
+<span class="ln">68</span>  prefs.putUChar (&quot;sec&quot;, S.pumpSeconds);
+<span class="ln">69</span>  prefs.putUShort(&quot;cool&quot;, S.cooldownMin);
+<span class="ln">70</span>  prefs.putBool  (&quot;auto&quot;, S.autoWater);
+<span class="ln">71</span>  prefs.end();
+<span class="ln">72</span>}</code></pre><div class="exp"><div class="rng">строки 59–72</div><p>Сохранение настроек. Сначала значения ограничиваются разумными пределами (<code>constrain</code>): порог 1–95 %, полив 1–20 с, АЦП 0–4095. Потом каждое пишется во flash.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">74</span>Settings&amp; settings() { return S; }
+<span class="ln">75</span>const Readings&amp; readings() { return R; }
+<span class="ln">76</span> 
+<span class="ln">77</span>bool anySensor() { return HAS_SOIL || HAS_DHT || SIMV.on; }
+<span class="ln">78</span>bool pumpAvailable() { return HAS_PUMP || SIMV.on; }</code></pre><div class="exp"><div class="rng">строки 74–78</div><p>Доступ снаружи: настройки (можно менять), показания (только читать). Есть ли хоть один датчик и есть ли насос — с учётом имитации.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">80</span>static int readSoilRaw() {
+<span class="ln">81</span>  uint32_t sum = 0;
+<span class="ln">82</span>  for (int i = 0; i &lt; 8; i++) sum += analogRead(PIN_SOIL);
+<span class="ln">83</span>  return sum / 8;
+<span class="ln">84</span>}</code></pre><div class="exp"><div class="rng">строки 80–84</div><p>Датчик почвы: 8 измерений АЦП подряд и среднее — так меньше шума. Ёмкостный датчик даёт тем <b>меньшее</b> значение, чем мокрее почва.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">86</span>static float soilPctFromRaw(int raw) {
+<span class="ln">87</span>  if (S.soilDryRaw == S.soilWetRaw) return NAN;
+<span class="ln">88</span>  float p = (float)((int)S.soilDryRaw - raw) * 100.0f / ((int)S.soilDryRaw - (int)S.soilWetRaw);
+<span class="ln">89</span>  return constrain(p, 0.0f, 100.0f);
+<span class="ln">90</span>}</code></pre><div class="exp"><div class="rng">строки 86–90</div><p>Перевод сырого значения в проценты по двум точкам калибровки: «сухо» = 0 %, «в воде» = 100 %, между ними — по прямой. Результат обрезается до 0–100. Если точки совпали — делить на ноль нельзя, возвращаем NaN («нет данных»).</p></div></div><div class="blk"><pre class="code"><code><span class="ln">92</span>bool calibrate(bool dry) {
+<span class="ln">93</span>  if (!HAS_SOIL) return false;
+<span class="ln">94</span>  int raw = readSoilRaw();
+<span class="ln">95</span>  if (dry) S.soilDryRaw = raw; else S.soilWetRaw = raw;
+<span class="ln">96</span>  saveSettings();
+<span class="ln">97</span>  logEvent(&quot;Калибровка «%s»: %d&quot;, dry ? &quot;сухо&quot; : &quot;мокро&quot;, raw);
+<span class="ln">98</span>  return true;
+<span class="ln">99</span>}</code></pre><div class="exp"><div class="rng">строки 92–99</div><p>Калибровка из панели: текущее сырое значение запоминается как «сухо» или «в воде», сохраняется и пишется в журнал.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">101</span>// Напряжение Li-ion под небольшой нагрузкой → заряд, %
+<span class="ln">102</span>static float batPctFromV(float v) {
+<span class="ln">103</span>  static const float T[][2] = {{3.00f, 0}, {3.30f, 2}, {3.40f, 5}, {3.50f, 10}, {3.60f, 20}, {3.70f, 35},
+<span class="ln">104</span>                               {3.80f, 50}, {3.90f, 65}, {4.00f, 78}, {4.10f, 90}, {4.20f, 100}};
+<span class="ln">105</span>  if (v &lt;= T[0][0]) return 0;
+<span class="ln">106</span>  for (int i = 1; i &lt; 11; i++)
+<span class="ln">107</span>    if (v &lt; T[i][0]) return T[i - 1][1] + (v - T[i - 1][0]) / (T[i][0] - T[i - 1][0]) * (T[i][1] - T[i - 1][1]);
+<span class="ln">108</span>  return 100;
+<span class="ln">109</span>}</code></pre><div class="exp"><div class="rng">строки 101–109</div><p>Заряд Li-ion по напряжению: таблица «вольты → проценты» и линейная интерполяция между соседними строками. 3.0 В — 0 %, 4.2 В — 100 %.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">111</span>static void readBattery() {
+<span class="ln">112</span>  R.batOk = false; R.batV = R.batPct = NAN;
+<span class="ln">113</span>  if (!HAS_BATTERY) return;
+<span class="ln">114</span>  uint32_t mv = 0;
+<span class="ln">115</span>  for (int i = 0; i &lt; 8; i++) mv += analogReadMilliVolts(PIN_BATTERY);
+<span class="ln">116</span>  float v = mv / 8.0f / 1000.0f * BATTERY_DIVIDER;
+<span class="ln">117</span>  if (v &lt; 2.5f) return;                            // аккумулятор не подключён
+<span class="ln">118</span>  batFilt = isnan(batFilt) || fabsf(v - batFilt) &gt; 0.3f ? v : batFilt * 0.8f + v * 0.2f;
+<span class="ln">119</span>  R.batOk = true; R.batV = batFilt; R.batPct = batPctFromV(batFilt);
+<span class="ln">120</span>}</code></pre><div class="exp"><div class="rng">строки 111–120</div><p>Аккумулятор: 8 измерений в милливольтах, среднее, умножить на делитель. Меньше 2.5 В — считаем, что аккумулятора нет. Сглаживание: новое значение входит с весом 20 %, но при скачке больше 0.3 В фильтр сбрасывается, чтобы сразу показать новое.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">122</span>static void readSensors() {
+<span class="ln">123</span>  R.sensorError = false;
+<span class="ln">124</span> 
+<span class="ln">125</span>  R.soilOk = HAS_SOIL;
+<span class="ln">126</span>  if (HAS_SOIL) { R.soilRaw = readSoilRaw(); R.soilPct = soilPctFromRaw(R.soilRaw); }
+<span class="ln">127</span>  else          { R.soilRaw = -1; R.soilPct = NAN; }</code></pre><div class="exp"><div class="rng">строки 122–127</div><p>Чтение всех датчиков. Почва: если подключена — сырое значение и проценты, иначе -1 и NaN.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">129</span>  R.airOk = false; R.tempC = R.airHumPct = NAN;
+<span class="ln">130</span>  if (HAS_DHT) {
+<span class="ln">131</span>    float t = dht.readTemperature(), h = dht.readHumidity();
+<span class="ln">132</span>    if (isnan(t) || isnan(h)) {
+<span class="ln">133</span>      if (dhtFails &lt; 255) dhtFails++;
+<span class="ln">134</span>      if (dhtFails == 3) logEvent(&quot;DHT не отвечает&quot;);
+<span class="ln">135</span>      if (dhtFails &gt;= 3) R.sensorError = true;
+<span class="ln">136</span>    } else {
+<span class="ln">137</span>      dhtFails = 0; R.airOk = true; R.tempC = t; R.airHumPct = h;
+<span class="ln">138</span>    }
+<span class="ln">139</span>  }</code></pre><div class="exp"><div class="rng">строки 129–139</div><p>Датчик воздуха. DHT иногда не отвечает — тогда NaN. Три неудачи подряд — событие «DHT не отвечает» и флаг ошибки (на экране эмоция ERROR). Удачное чтение сбрасывает счётчик.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">141</span>  readBattery();
+<span class="ln">142</span> 
+<span class="ln">143</span>  if (SIMV.on) {                                   // имитация из веб-панели
+<span class="ln">144</span>    R.batOk = !isnan(SIMV.bat); R.batPct = SIMV.bat;
+<span class="ln">145</span>    R.batV = R.batOk ? 3.0f + 1.2f * SIMV.bat / 100 : NAN;
+<span class="ln">146</span>    R.sensorError = false;
+<span class="ln">147</span>    R.soilOk = !isnan(SIMV.soil); R.soilRaw = -1; R.soilPct = SIMV.soil;
+<span class="ln">148</span>    R.airOk = !isnan(SIMV.temp) || !isnan(SIMV.hum); R.tempC = SIMV.temp; R.airHumPct = SIMV.hum;
+<span class="ln">149</span>  }</code></pre><div class="exp"><div class="rng">строки 141–149</div><p>Аккумулятор, а затем имитация: если она включена в панели, настоящие показания заменяются заданными. Пустое значение имитации (NaN) = «датчика нет».</p></div></div><div class="blk"><pre class="code"><code><span class="ln">152</span>#if PUMP_PWM
+<span class="ln">153</span>static const int PUMP_DUTY_MAX = 255 * PUMP_POWER_PCT / 100;
+<span class="ln">154</span>static int pumpDuty = -1;                          // последняя записанная скважность
+<span class="ln">155</span>static void writePumpDuty(int d) {
+<span class="ln">156</span>  if (d == pumpDuty) return;
+<span class="ln">157</span>  pumpDuty = d;
+<span class="ln">158</span>  analogWrite(PIN_PUMP, d);
+<span class="ln">159</span>}
+<span class="ln">160</span>#endif</code></pre><div class="exp"><div class="rng">строки 152–160</div><p>Запись скважности ШИМ на пин насоса (0 — выкл, 255 — полностью). Повторно то же значение не пишется. <code>PUMP_DUTY_MAX</code> — 80 % от 255 = 204.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">162</span>static void setPump(bool on) {
+<span class="ln">163</span>  pumpOn = on;
+<span class="ln">164</span>  if (!HAS_PUMP || (on &amp;&amp; SIMV.on)) return;
+<span class="ln">165</span>#if PUMP_PWM
+<span class="ln">166</span>  if (!on) writePumpDuty(0);                       // включение — плавно, в pumpRamp()
+<span class="ln">167</span>#else
+<span class="ln">168</span>  digitalWrite(PIN_PUMP, on ? PUMP_ACTIVE_LEVEL : !PUMP_ACTIVE_LEVEL);
+<span class="ln">169</span>#endif
+<span class="ln">170</span>}</code></pre><div class="exp"><div class="rng">строки 162–170</div><p>Включить/выключить насос. При имитации или без насоса реальный пин не трогаем. С ШИМ выключение сразу (скважность 0), а включение плавное — в <code>pumpRamp</code>. Без ШИМ (реле) — просто уровень на пине.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">172</span>// Плавный пуск через ШИМ на IN1 драйвера: меньше пусковой ток и просадка питания
+<span class="ln">173</span>static void pumpRamp(uint32_t now) {
+<span class="ln">174</span>#if PUMP_PWM
+<span class="ln">175</span>  if (!HAS_PUMP || !pumpOn || SIMV.on) return;
+<span class="ln">176</span>  uint32_t t = now - pumpStart;
+<span class="ln">177</span>  int d = t &gt;= PUMP_SOFTSTART_MS ? PUMP_DUTY_MAX : (int)(PUMP_DUTY_MAX * t / PUMP_SOFTSTART_MS);
+<span class="ln">178</span>  writePumpDuty(max(d, 1));
+<span class="ln">179</span>#endif
+<span class="ln">180</span>}</code></pre><div class="exp"><div class="rng">строки 172–180</div><p>Плавный пуск: за первые 300 мс скважность растёт от 0 до максимума пропорционально времени. Меньше пусковой ток — меньше просадка питания, плата не перезагружается.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">182</span>const char* waterNow(uint8_t seconds) {
+<span class="ln">183</span>  if (!HAS_PUMP &amp;&amp; !SIMV.on) return &quot;насос не подключён (HAS_PUMP 0 в config.h)&quot;;
+<span class="ln">184</span>  if (pumpOn)     return &quot;насос уже работает&quot;;
+<span class="ln">185</span>  seconds = constrain(seconds, 1, PUMP_MAX_SECONDS);
+<span class="ln">186</span>  pumpStart = millis(); pumpDur = seconds * 1000UL;
+<span class="ln">187</span>  setPump(true);
+<span class="ln">188</span>  logEvent(&quot;Полив %u с&quot;, seconds);
+<span class="ln">189</span>  return nullptr;
+<span class="ln">190</span>}</code></pre><div class="exp"><div class="rng">строки 182–190</div><p>Начать полив. Возвращает текст ошибки или <code>nullptr</code>, если всё хорошо: нет насоса — ошибка; насос уже работает — ошибка. Длительность обрезается до 1–20 с, запоминается время старта, насос включается, событие в журнал.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">192</span>void stopPump() {
+<span class="ln">193</span>  if (!pumpOn) return;
+<span class="ln">194</span>  setPump(false);
+<span class="ln">195</span>  lastWaterEnd = millis(); everWatered = true; waterCnt++;
+<span class="ln">196</span>  if (SIMV.on &amp;&amp; !isnan(SIMV.soil)) {              // имитация: почва намокла
+<span class="ln">197</span>    SIMV.soil = min(100.0f, SIMV.soil + (lastWaterEnd - pumpStart) / 1000.0f * 8);
+<span class="ln">198</span>    readSensors();
+<span class="ln">199</span>  }
+<span class="ln">200</span>}</code></pre><div class="exp"><div class="rng">строки 192–200</div><p>Остановить насос: выключить, запомнить время конца, отметить «поливали», увеличить счётчик. При имитации почва «намокает» на 8 % за секунду полива.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">202</span>const SimValues&amp; sim() { return SIMV; }
+<span class="ln">203</span>void setSim(const SimValues&amp; v) {
+<span class="ln">204</span>  bool was = SIMV.on;
+<span class="ln">205</span>  if (pumpOn &amp;&amp; was != v.on) stopPump();
+<span class="ln">206</span>  SIMV = v;
+<span class="ln">207</span>  readSensors();
+<span class="ln">208</span>  if (was != v.on) logEvent(v.on ? &quot;Имитация включена&quot; : &quot;Имитация выключена&quot;);
+<span class="ln">209</span>}</code></pre><div class="exp"><div class="rng">строки 202–209</div><p>Включение/изменение имитации из панели. Если насос работал и режим имитации меняется — насос останавливается. Сразу перечитываем датчики, чтобы экран обновился.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">211</span>bool pumping() { return pumpOn; }
+<span class="ln">212</span>uint32_t pumpLeftMs() { return pumpOn ? pumpDur - min(pumpDur, millis() - pumpStart) : 0; }
+<span class="ln">213</span>int32_t lastWateredAgoS() { return everWatered ? (millis() - lastWaterEnd) / 1000 : -1; }
+<span class="ln">214</span>uint16_t waterCount() { return waterCnt; }</code></pre><div class="exp"><div class="rng">строки 211–214</div><p>Мелкие геттеры: идёт ли полив, сколько осталось мс, сколько секунд назад поливали (-1 — ещё не поливали), сколько поливов было.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">216</span>PlantState state() {
+<span class="ln">217</span>  PlantState s;
+<span class="ln">218</span>  s.sensorError  = R.sensorError;
+<span class="ln">219</span>  s.pumping      = pumpOn;
+<span class="ln">220</span>  s.justWatered  = everWatered &amp;&amp; millis() - lastWaterEnd &lt; JUST_WATERED_MS;
+<span class="ln">221</span>  s.soilPct      = R.soilPct;     // NaN не проходит ни одно сравнение —
+<span class="ln">222</span>  s.tempC        = R.tempC;       // эмоции отсутствующих датчиков не срабатывают
+<span class="ln">223</span>  s.airHumPct    = R.airHumPct;
+<span class="ln">224</span>  s.thresholdPct = S.thresholdPct;
+<span class="ln">225</span>  return s;
+<span class="ln">226</span>}</code></pre><div class="exp"><div class="rng">строки 216–226</div><p>Сводка для выбора эмоции: ошибка датчика, идёт ли полив, «только что полили» (меньше минуты), проценты почвы, температура, влажность, порог. Хитрость: у отсутствующего датчика значение NaN, а любое сравнение с NaN ложно — поэтому эмоции по отсутствующим датчикам сами не срабатывают.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">228</span>static void addHistory(uint32_t now) {
+<span class="ln">229</span>  HistPoint&amp; p = hist[histHead];
+<span class="ln">230</span>  p.t = now / 1000; p.soil = R.soilPct; p.temp = R.tempC; p.hum = R.airHumPct;
+<span class="ln">231</span>  histHead = (histHead + 1) % HISTORY_LEN;
+<span class="ln">232</span>  if (histCnt &lt; HISTORY_LEN) histCnt++;
+<span class="ln">233</span>}</code></pre><div class="exp"><div class="rng">строки 228–233</div><p>Новая точка истории: время и три показания.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">235</span>void begin() {
+<span class="ln">236</span>  loadSettings();
+<span class="ln">237</span>  if (HAS_PUMP) {
+<span class="ln">238</span>#if PUMP_PWM
+<span class="ln">239</span>    analogWriteFrequency(PUMP_PWM_HZ);
+<span class="ln">240</span>    writePumpDuty(0);
+<span class="ln">241</span>#else
+<span class="ln">242</span>    pinMode(PIN_PUMP, OUTPUT); setPump(false);
+<span class="ln">243</span>#endif
+<span class="ln">244</span>  }
+<span class="ln">245</span>  if (HAS_SOIL) analogSetPinAttenuation(PIN_SOIL, ADC_11db);
+<span class="ln">246</span>  if (HAS_BATTERY) analogSetPinAttenuation(PIN_BATTERY, ADC_11db);
+<span class="ln">247</span>  if (HAS_DHT) dht.begin();
+<span class="ln">248</span>  readSensors();
+<span class="ln">249</span>  lastRead = millis();
+<span class="ln">250</span>  logEvent(&quot;Горшок включён&quot;);
+<span class="ln">251</span>}</code></pre><div class="exp"><div class="rng">строки 235–251</div><p>Запуск: прочитать настройки; если насос есть — задать частоту ШИМ и поставить 0 (или настроить пин для реле). Для АЦП включить ослабление 11 дБ — так меряется весь диапазон до ~3.1 В. Запустить DHT, сразу прочитать датчики, записать событие «Горшок включён».</p></div></div><div class="blk"><pre class="code"><code><span class="ln">253</span>void update(uint32_t now) {
+<span class="ln">254</span>  // насос: выключаем по времени
+<span class="ln">255</span>  if (pumpOn &amp;&amp; (now - pumpStart &gt;= pumpDur || now - pumpStart &gt;= PUMP_MAX_SECONDS * 1000UL)) stopPump();
+<span class="ln">256</span>  pumpRamp(now);</code></pre><div class="exp"><div class="rng">строки 253–256</div><p>Вызывается из <code>loop()</code> каждый проход. Сначала насос: если вышло заданное время или 20 с — стоп. Потом шаг плавного пуска.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">258</span>  if (now - lastRead &gt;= SENSOR_INTERVAL_MS) {
+<span class="ln">259</span>    lastRead = now;
+<span class="ln">260</span>    readSensors();
+<span class="ln">261</span> 
+<span class="ln">262</span>    // автополив
+<span class="ln">263</span>    bool cooled = !everWatered || now - lastWaterEnd &gt;= S.cooldownMin * 60000UL;
+<span class="ln">264</span>    if (S.autoWater &amp;&amp; pumpAvailable() &amp;&amp; R.soilOk &amp;&amp; !pumpOn &amp;&amp; cooled &amp;&amp;
+<span class="ln">265</span>        R.soilPct &lt; S.thresholdPct) {
+<span class="ln">266</span>      logEvent(&quot;Автополив: почва %.0f %% &lt; %u %%&quot;, R.soilPct, S.thresholdPct);
+<span class="ln">267</span>      waterNow(S.pumpSeconds);
+<span class="ln">268</span>    }
+<span class="ln">269</span>  }</code></pre><div class="exp"><div class="rng">строки 258–269</div><p>Раз в 2 с: читаем датчики и проверяем автополив. Поливаем, только если всё сразу: автополив включён, насос есть, датчик почвы есть, насос сейчас не работает, прошла пауза (30 мин) после прошлого полива, и почва суше порога. Тогда событие в журнал и полив на заданное число секунд.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">271</span>  if (histCnt == 0 || now - lastHist &gt;= HISTORY_STEP_S * 1000UL) { lastHist = now; addHistory(now); }</code></pre><div class="exp"><div class="rng">строка 271</div><p>Раз в 5 минут (и самой первой точкой сразу после включения) — точка в историю для графиков.</p></div></div></section><section id="s3"><h2>emotions.cpp — выбор эмоции и рисование лица</h2><p class="file">src/emotions.cpp</p><p class="intro">Две задачи: решить, какая эмоция сейчас (<code>selectMood</code>), и нарисовать её. Сами рисунки лиц — кадры из нулей и единиц — генерирует скрипт <code>tools/gen_faces.py</code> в файл <code>include/faces_art.h</code>. Здесь они только выводятся на экран.</p><div class="blk"><pre class="code"><code><span class="ln">247</span>Mood selectMood(const PlantState&amp; s) {
+<span class="ln">248</span>  if (s.sensorError)                                    return MOOD_ERROR;
+<span class="ln">249</span>  if (s.pumping)                                        return MOOD_DRINKING;
+<span class="ln">250</span>  if (s.justWatered)                                    return MOOD_LOVE;
+<span class="ln">251</span>  if (s.soilPct &gt;= MOOD_SOIL_TOO_WET)                   return MOOD_TOO_WET;
+<span class="ln">252</span>  if (s.soilPct &lt; s.thresholdPct)                       return MOOD_THIRSTY;
+<span class="ln">253</span>  if (s.tempC &gt;= MOOD_TEMP_HOT)                         return MOOD_HOT;
+<span class="ln">254</span>  if (s.tempC &lt;= MOOD_TEMP_COLD)                        return MOOD_COLD;
+<span class="ln">255</span>  if (s.airHumPct &lt; MOOD_AIR_DRY)                       return MOOD_DRY_AIR;
+<span class="ln">256</span>  if (s.soilPct &lt; s.thresholdPct + MOOD_NEUTRAL_MARGIN) return MOOD_NEUTRAL;
+<span class="ln">257</span>  return MOOD_HAPPY;
+<span class="ln">258</span>}</code></pre><div class="exp"><div class="rng">строки 247–258</div><p><b>Главная логика эмоций.</b> Проверки идут сверху вниз, срабатывает первая подходящая:<br>ошибка датчика → ERROR;<br>насос работает → DRINKING (пьёт);<br>полили меньше минуты назад → LOVE;<br>почва ≥ 90 % → TOO_WET (перелив);<br>почва ниже порога → THIRSTY (хочет пить);<br>температура ≥ 30 → HOT; ≤ 12 → COLD;<br>влажность воздуха &lt; 30 % → DRY_AIR;<br>почва чуть выше порога (до +10 %) → NEUTRAL;<br>иначе HAPPY.<br>Поэтому сейчас горшок «хочет пить»: почва около 0 %, это ниже порога 35 %.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">240</span>const char* moodName(Mood m) {
+<span class="ln">241</span>  static const char* names[MOOD_COUNT] = {
+<span class="ln">242</span>    &quot;HAPPY&quot;, &quot;LOVE&quot;, &quot;NEUTRAL&quot;, &quot;THIRSTY&quot;, &quot;DRINKING&quot;, &quot;TOO_WET&quot;, &quot;HOT&quot;, &quot;COLD&quot;,
+<span class="ln">243</span>    &quot;DARK&quot;, &quot;TOO_BRIGHT&quot;, &quot;DRY_AIR&quot;, &quot;TANK_EMPTY&quot;, &quot;SLEEP&quot;, &quot;ERROR&quot;, &quot;HELLO&quot;};
+<span class="ln">244</span>  return m &lt; MOOD_COUNT ? names[m] : &quot;?&quot;;
+<span class="ln">245</span>}</code></pre><div class="exp"><div class="rng">строки 240–245</div><p>Название эмоции латиницей — для лога и MQTT.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">12</span>static const uint32_t BLINK_EVERY_MS = 4000, BLINK_MS = 150;
+<span class="ln">13</span> 
+<span class="ln">14</span>// ---------- кадр и движение ----------
+<span class="ln">15</span>static uint8_t frameFor(Mood m, uint32_t ms) {
+<span class="ln">16</span>  const FaceAnim&amp; a = FACE_ANIMS[m];
+<span class="ln">17</span>  if (a.blinkFrame != 255 &amp;&amp; ms % BLINK_EVERY_MS &lt; BLINK_MS) return a.blinkFrame;
+<span class="ln">18</span>  return a.frames[(ms / a.frameMs) % a.count];
+<span class="ln">19</span>}</code></pre><div class="exp"><div class="rng">строки 12–19</div><p>Кадр анимации эмоции. Раз в 4 с на 150 мс показывается кадр «моргнуть» (если он есть у эмоции). Иначе кадры идут по кругу: номер = время / длительность кадра, по модулю числа кадров.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">21</span>// ---------- случайные сценки ----------
+<span class="ln">22</span>static int gagIdx = -1;
+<span class="ln">23</span>static bool gagPending = false;
+<span class="ln">24</span>static uint32_t gagStart = 0;
+<span class="ln">25</span> 
+<span class="ln">26</span>int gagCount() { return FACE_GAG_COUNT; }
+<span class="ln">27</span>const char* gagName(int g) { return g &gt;= 0 &amp;&amp; g &lt; FACE_GAG_COUNT ? FACE_GAGS[g].name : &quot;&quot;; }
+<span class="ln">28</span>void playGag(int g) { if (g &gt;= 0 &amp;&amp; g &lt; FACE_GAG_COUNT) { gagIdx = g; gagPending = true; } }
+<span class="ln">29</span>int currentGag() { return gagIdx; }
+<span class="ln">30</span>uint32_t gagElapsedMs() { return gagIdx &lt; 0 || gagPending ? 0 : millis() - gagStart; }
+<span class="ln">31</span>bool gagAllowed(Mood m) { return (FACE_GAG_MOOD_MASK &gt;&gt; m) &amp; 1; }
+<span class="ln">32</span>uint32_t gagPauseMs() { return random(FACE_GAG_MIN_S, FACE_GAG_MAX_S + 1) * 1000UL; }</code></pre><div class="exp"><div class="rng">строки 21–32</div><p>Сценки (подмигнуть, зевнуть, чихнуть…). <code>playGag</code> не запускает сразу, а ставит «в очередь» (<code>gagPending</code>): старт отсчитывается от следующего кадра. <code>gagAllowed</code> — по битовой маске разрешены ли сценки для эмоции. <code>gagPauseMs</code> — случайная пауза между сценками.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">34</span>// Что показать сейчас: кадр, движение и время для движения (у сценки — от её начала)
+<span class="ln">35</span>struct FaceNow { uint8_t frame; const FaceMotion* mo; uint32_t mt; };
+<span class="ln">36</span>static FaceNow faceNow(Mood m, uint32_t ms) {
+<span class="ln">37</span>  if (gagIdx &gt;= 0) {
+<span class="ln">38</span>    if (gagPending) { gagPending = false; gagStart = ms; }
+<span class="ln">39</span>    uint32_t e = ms - gagStart, acc = 0;
+<span class="ln">40</span>    const FaceGag&amp; g = FACE_GAGS[gagIdx];
+<span class="ln">41</span>    for (int i = 0; i &lt; g.count; i++) {
+<span class="ln">42</span>      const FaceGagStep&amp; st = FACE_GAG_STEPS[g.first + i];
+<span class="ln">43</span>      if (e &lt; acc + st.ms) return {st.frame, &amp;st.motion, e};
+<span class="ln">44</span>      acc += st.ms;
+<span class="ln">45</span>    }
+<span class="ln">46</span>    gagIdx = -1;                                   // сценка кончилась
+<span class="ln">47</span>  }
+<span class="ln">48</span>  return {frameFor(m, ms), &amp;FACE_MOTION[m], ms};
+<span class="ln">49</span>}</code></pre><div class="exp"><div class="rng">строки 34–49</div><p>Что рисовать сейчас: если идёт сценка — ищем её текущий шаг по прошедшему времени (каждый шаг — кадр и движение на свою длительность). Шаги кончились — сценка закончена. Иначе — обычный кадр эмоции и её движение.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">51</span>static float wave(uint8_t kind, float amp, uint16_t per, uint32_t ms) {
+<span class="ln">52</span>  if (!per || kind == FM_NONE) return 0;
+<span class="ln">53</span>  float ph = (float)(ms % per) / per;
+<span class="ln">54</span>  switch (kind) {
+<span class="ln">55</span>    case FM_SIN:    return amp * sinf(ph * 2 * PI);
+<span class="ln">56</span>    case FM_BOUNCE: return -amp * fabsf(sinf(ph * PI));                 // вверх — минус
+<span class="ln">57</span>    case FM_NOD:    return ph &lt; 0.3f ? amp * sinf(ph / 0.3f * PI) : 0;  // быстрый кивок и пауза
+<span class="ln">58</span>    case FM_JITTER: {
+<span class="ln">59</span>      uint32_t h = (ms / per + 1) * 2654435761u; h ^= h &gt;&gt; 15;
+<span class="ln">60</span>      return amp * (float)((int)((h &gt;&gt; 7) % 3) - 1);
+<span class="ln">61</span>    }
+<span class="ln">62</span>  }
+<span class="ln">63</span>  return 0;
+<span class="ln">64</span>}</code></pre><div class="exp"><div class="rng">строки 51–64</div><p>Движение лица: смещение по X или Y во времени. SIN — плавное покачивание, BOUNCE — подпрыгивание, NOD — быстрый кивок и пауза, JITTER — дрожь (псевдослучайно −1/0/+1 по хэшу времени).</p></div></div><div class="blk"><pre class="code"><code><span class="ln">66</span>#if FACE_STYLE_PIXEL
+<span class="ln">67</span>// ---------- LED-матрица ----------
+<span class="ln">68</span> 
+<span class="ln">69</span>static const uint8_t OFF_RGB[3] = {0, 0, 0};              // чёрный фон
+<span class="ln">70</span>static face_row_t shown[FACE_ROWS]; static bool shownValid = false;
+<span class="ln">71</span>static const face_row_t ROW_MASK = FACE_COLS &gt;= 64 ? ~(face_row_t)0 : (((face_row_t)1 &lt;&lt; FACE_COLS) - 1);</code></pre><div class="exp"><div class="rng">строки 66–71</div><p>Дальше — вариант «LED-матрица» (он включён в config.h). <code>shown</code> — что сейчас на экране, чтобы перерисовывать только изменившиеся клетки.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">73</span>// ---------- «рыбий глаз»: у каждой клетки свой прямоугольник на экране ----------
+<span class="ln">74</span>// Та же формула в tools/gen_faces.py (fisheye_cell), превью и веб-панели.
+<span class="ln">75</span>struct Cell { int16_t x, y; uint8_t w, h; };
+<span class="ln">76</span>static Cell cells[FACE_ROWS][FACE_COLS];
+<span class="ln">77</span>static bool geomReady = false;
+<span class="ln">78</span> 
+<span class="ln">79</span>static void fishMap(float bx, float by, float&amp; ox, float&amp; oy) {
+<span class="ln">80</span>  const float hw = FACE_COLS * FACE_PITCH / 2.0f, hh = FACE_ROWS * FACE_PITCH / 2.0f;
+<span class="ln">81</span>  const float cx = FACE_AREA_W / 2.0f, cy = FACE_AREA_H / 2.0f;
+<span class="ln">82</span>  float u = (bx - cx) / hw, v = (by - cy) / hh;
+<span class="ln">83</span>  float g = (1 + FACE_FISHEYE_K) / (1 + FACE_FISHEYE_K * (u * u + v * v));
+<span class="ln">84</span>  ox = cx + (bx - cx) * g;
+<span class="ln">85</span>  oy = cy + (by - cy) * g;
+<span class="ln">86</span>}</code></pre><div class="exp"><div class="rng">строки 73–86</div><p>«Рыбий глаз»: клетки в центре чуть крупнее, к краям мельче — лицо выглядит выпуклым. <code>fishMap</code> переводит точку плоской сетки в точку на экране по формуле увеличения, которое падает от центра к краям.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">88</span>static void initGeometry() {
+<span class="ln">89</span>  const float x0 = (FACE_AREA_W - FACE_COLS * FACE_PITCH) / 2.0f, y0 = (FACE_AREA_H - FACE_ROWS * FACE_PITCH) / 2.0f;
+<span class="ln">90</span>  for (int r = 0; r &lt; FACE_ROWS; r++)
+<span class="ln">91</span>    for (int c = 0; c &lt; FACE_COLS; c++) {
+<span class="ln">92</span>      float ym = y0 + (r + 0.5f) * FACE_PITCH, xm = x0 + (c + 0.5f) * FACE_PITCH, ox, oy, t;
+<span class="ln">93</span>      fishMap(x0 + c * FACE_PITCH, ym, ox, t);       int xl = (int)floorf(ox + 0.5f);
+<span class="ln">94</span>      fishMap(x0 + (c + 1) * FACE_PITCH, ym, ox, t); int xr = (int)floorf(ox + 0.5f);
+<span class="ln">95</span>      fishMap(xm, y0 + r * FACE_PITCH, t, oy);       int yt = (int)floorf(oy + 0.5f);
+<span class="ln">96</span>      fishMap(xm, y0 + (r + 1) * FACE_PITCH, t, oy); int yb = (int)floorf(oy + 0.5f);
+<span class="ln">97</span>      cells[r][c] = {(int16_t)(xl + FACE_AREA_X), (int16_t)(yt + FACE_AREA_Y), (uint8_t)max(1, xr - xl - (FACE_PITCH - FACE_LED)), (uint8_t)max(1, yb - yt - (FACE_PITCH - FACE_LED))};
+<span class="ln">98</span>    }
+<span class="ln">99</span>  geomReady = true;
+<span class="ln">100</span>}</code></pre><div class="exp"><div class="rng">строки 88–100</div><p>Один раз при первом кадре: для каждой клетки матрицы считается её прямоугольник на экране (через <code>fishMap</code> для левого, правого, верхнего и нижнего края). Потом рисование — это просто залить готовый прямоугольник.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">102</span>static void drawLed(TFT_eSPI&amp; tft, int c, int r, uint16_t color) {
+<span class="ln">103</span>  const Cell&amp; k = cells[r][c];
+<span class="ln">104</span>  tft.fillRect(k.x, k.y, k.w, k.h, color);
+<span class="ln">105</span>}</code></pre><div class="exp"><div class="rng">строки 102–105</div><p>Нарисовать одну клетку заданным цветом.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">107</span>// Кадр эмоции, сдвинутый движением: out[r] — строка битов
+<span class="ln">108</span>static void composeFace(Mood m, uint32_t ms, face_row_t* out) {
+<span class="ln">109</span>  FaceNow f = faceNow(m, ms);
+<span class="ln">110</span>  const face_row_t* src = FACE_FRAMES[f.frame];
+<span class="ln">111</span>  const FaceMotion&amp; mo = *f.mo;
+<span class="ln">112</span>  int dx = (int)lroundf(wave(mo.kindX, mo.ampX, mo.perX, f.mt));
+<span class="ln">113</span>  int dy = (int)lroundf(wave(mo.kindY, mo.ampY, mo.perY, f.mt));
+<span class="ln">114</span>  for (int r = 0; r &lt; FACE_ROWS; r++) {
+<span class="ln">115</span>    int sr = r - dy;
+<span class="ln">116</span>    face_row_t row = (sr &gt;= 0 &amp;&amp; sr &lt; FACE_ROWS) ? src[sr] : 0;
+<span class="ln">117</span>    out[r] = (dx &gt;= 0 ? row &lt;&lt; dx : row &gt;&gt; -dx) &amp; ROW_MASK;
+<span class="ln">118</span>  }
+<span class="ln">119</span>}</code></pre><div class="exp"><div class="rng">строки 107–119</div><p>Собрать кадр: взять рисунок кадра (каждая строка — число, бит = клетка), сдвинуть его на смещение движения по X (сдвиг битов) и по Y (взять другую строку). Что ушло за край — отрезается маской.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">121</span>void drawMood(TFT_eSPI&amp; tft, Mood m, float t) {
+<span class="ln">122</span>  if (!geomReady) initGeometry();
+<span class="ln">123</span>  face_row_t rows[FACE_ROWS];
+<span class="ln">124</span>  composeFace(m, (uint32_t)(t * 1000), rows);
+<span class="ln">125</span>  uint16_t on  = tft.color565(FACE_COLOR[m][0], FACE_COLOR[m][1], FACE_COLOR[m][2]);
+<span class="ln">126</span>  uint16_t off = tft.color565(OFF_RGB[0], OFF_RGB[1], OFF_RGB[2]);
+<span class="ln">127</span>  static int lastMood = -1;
+<span class="ln">128</span>  if ((int)m != lastMood) { shownValid = false; lastMood = m; }   // другой цвет — перерисовать всё
+<span class="ln">129</span>  tft.startWrite();
+<span class="ln">130</span>  if (!shownValid) {                       // первый кадр: очищаем область лица
+<span class="ln">131</span>    tft.fillRect(FACE_AREA_X, FACE_AREA_Y, FACE_AREA_W, FACE_AREA_H, off);
+<span class="ln">132</span>    memset(shown, 0, sizeof(shown)); shownValid = true;
+<span class="ln">133</span>  }
+<span class="ln">134</span>  for (int r = 0; r &lt; FACE_ROWS; r++) {    // перерисовываем только изменившиеся клетки
+<span class="ln">135</span>    face_row_t diff = rows[r] ^ shown[r];
+<span class="ln">136</span>    if (!diff) continue;
+<span class="ln">137</span>    for (int c = 0; c &lt; FACE_COLS; c++)
+<span class="ln">138</span>      if (diff &amp; ((face_row_t)1 &lt;&lt; c)) drawLed(tft, c, r, (rows[r] &amp; ((face_row_t)1 &lt;&lt; c)) ? on : off);
+<span class="ln">139</span>    shown[r] = rows[r];
+<span class="ln">140</span>  }
+<span class="ln">141</span>  tft.endWrite();
+<span class="ln">142</span>}</code></pre><div class="exp"><div class="rng">строки 121–142</div><p>Вывод лица. Цвет «горящих» клеток свой у каждой эмоции, фон чёрный. Если эмоция сменилась — очистить область и перерисовать всё. Иначе для каждой строки XOR со строкой на экране даёт только изменившиеся клетки — рисуются только они. Поэтому анимация быстрая и без мерцания. <code>startWrite/endWrite</code> держат шину SPI открытой на время кадра.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">144</span>void resetMoodScreen() { shownValid = false; }
+<span class="ln">145</span> 
+<span class="ln">146</span>int moodFace(Mood m, uint32_t ms, uint64_t* rows, int&amp; cols) {
+<span class="ln">147</span>  face_row_t f[FACE_ROWS];
+<span class="ln">148</span>  composeFace(m, ms, f);
+<span class="ln">149</span>  for (int r = 0; r &lt; FACE_ROWS; r++) rows[r] = f[r];
+<span class="ln">150</span>  cols = FACE_COLS;
+<span class="ln">151</span>  return FACE_ROWS;
+<span class="ln">152</span>}</code></pre><div class="exp"><div class="rng">строки 144–152</div><p><code>resetMoodScreen</code> — пометить, что экран надо перерисовать целиком (после экранов Wi-Fi). <code>moodFace</code> — тот же кадр в виде чисел для веб-панели: панель рисует такое же лицо, как на экране.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">153</span>#else
+<span class="ln">154</span>// ---------- гладкое лицо ----------
+<span class="ln">155</span>// Для каждого пикселя: «рыбий глаз» (таблица FACE_FISH_*) -&gt; точка исходного рисунка -&gt;
+<span class="ln">156</span>// минус сдвиг движения -&gt; расстояние до края из FACE_SDF (билинейно) -&gt; яркость
+<span class="ln">157</span>// (сама линия или свечение вокруг неё) -&gt; цвет неона эмоции (FACE_COLOR).
+<span class="ln">158</span>// Всё в целых числах: у ESP32-C3 нет FPU.
+<span class="ln">159</span>static const int FW = FACE_AREA_W, FH = FACE_AREA_H;
+<span class="ln">160</span>static const int32_t FC = FW * 16 / 2;                                   // центр, 1/16 px
+<span class="ln">161</span>static const int32_t UMUL = (int32_t)(16.0f * FACE_SDF_N / FW * 256 + 0.5f);  // 1/16 px -&gt; клетка поля, Q8
+<span class="ln">162</span>static const int BAND = 10;                                              // строк за один вывод
+<span class="ln">163</span>static uint16_t bandBuf[FW * BAND];
+<span class="ln">164</span>static uint16_t pal[256];                                                // яркость -&gt; RGB565 (байты переставлены)
+<span class="ln">165</span>static int palMood = -1;
+<span class="ln">166</span> 
+<span class="ln">167</span>// Палитра эмоции: тёмный оттенок -&gt; чистый цвет -&gt; ядро линии светлее (неон).
+<span class="ln">168</span>// Та же формула — palette() в tools/gen_faces.py.
+<span class="ln">169</span>static void buildPalette(Mood m) {
+<span class="ln">170</span>  const uint8_t* c = FACE_COLOR[m];
+<span class="ln">171</span>  for (int i = 0; i &lt; 256; i++) {
+<span class="ln">172</span>    float t = i / 255.0f, wh = t &gt; 0.75f ? (t - 0.75f) / 0.25f * 0.3f : 0;
+<span class="ln">173</span>    uint8_t rgb[3];
+<span class="ln">174</span>    for (int k = 0; k &lt; 3; k++) {
+<span class="ln">175</span>      float v = c[k] * t; v += (255 - v) * wh;
+<span class="ln">176</span>      rgb[k] = (uint8_t)fminf(255, lroundf(v));
+<span class="ln">177</span>    }
+<span class="ln">178</span>    uint16_t q = ((rgb[0] &amp; 0xF8) &lt;&lt; 8) | ((rgb[1] &amp; 0xFC) &lt;&lt; 3) | (rgb[2] &gt;&gt; 3);
+<span class="ln">179</span>    pal[i] = (uint16_t)((q &gt;&gt; 8) | (q &lt;&lt; 8));
+<span class="ln">180</span>  }
+<span class="ln">181</span>  palMood = m;
+<span class="ln">182</span>}
+<span class="ln">183</span> 
+<span class="ln">184</span>void drawMood(TFT_eSPI&amp; tft, Mood m, float t) {
+<span class="ln">185</span>  if (palMood != (int)m) buildPalette(m);
+<span class="ln">186</span>  uint32_t ms = (uint32_t)(t * 1000);
+<span class="ln">187</span>  FaceNow fn = faceNow(m, ms);
+<span class="ln">188</span>  const int8_t* f = FACE_SDF[fn.frame];
+<span class="ln">189</span>  const FaceMotion&amp; mo = *fn.mo;
+<span class="ln">190</span>  const float cell16 = 16.0f * FW / FACE_COLS;                           // клетка матрицы, 1/16 px
+<span class="ln">191</span>  int32_t mdx = (int32_t)lroundf(wave(mo.kindX, mo.ampX, mo.perX, fn.mt) * cell16);
+<span class="ln">192</span>  int32_t mdy = (int32_t)lroundf(wave(mo.kindY, mo.ampY, mo.perY, fn.mt) * cell16);
+<span class="ln">193</span>  const int N = FACE_SDF_N;
+<span class="ln">194</span> 
+<span class="ln">195</span>  bool swap = tft.getSwapBytes();
+<span class="ln">196</span>  tft.setSwapBytes(false);
+<span class="ln">197</span>  tft.startWrite();
+<span class="ln">198</span>  for (int by = 0; by &lt; FH; by += BAND) {
+<span class="ln">199</span>    int bh = min(BAND, FH - by);
+<span class="ln">200</span>    uint16_t* out = bandBuf;
+<span class="ln">201</span>    for (int y = by; y &lt; by + bh; y++) {
+<span class="ln">202</span>      int32_t oy = y * 16 + 8 - FC;
+<span class="ln">203</span>      for (int x = 0; x &lt; FW; x++) {
+<span class="ln">204</span>        int32_t ox = x * 16 + 8 - FC;
+<span class="ln">205</span>        uint32_t idx = (uint32_t)(ox * ox + oy * oy) &gt;&gt; 12;
+<span class="ln">206</span>        int cov = 0;
+<span class="ln">207</span>        if (idx &lt; FACE_FISH_N &amp;&amp; FACE_FISH_INV[idx]) {
+<span class="ln">208</span>          int32_t inv = FACE_FISH_INV[idx];
+<span class="ln">209</span>          int32_t sx = FC + ((ox * inv) &gt;&gt; 12) - mdx, sy = FC + ((oy * inv) &gt;&gt; 12) - mdy;
+<span class="ln">210</span>          int32_t u = ((sx * UMUL) &gt;&gt; 8) - 128, v = ((sy * UMUL) &gt;&gt; 8) - 128;   // клетки поля, Q8
+<span class="ln">211</span>          int iu = u &gt;&gt; 8, iv = v &gt;&gt; 8;
+<span class="ln">212</span>          if (iu &gt;= 0 &amp;&amp; iv &gt;= 0 &amp;&amp; iu &lt; N - 1 &amp;&amp; iv &lt; N - 1) {
+<span class="ln">213</span>            int fu = u &amp; 255, fv = v &amp; 255;
+<span class="ln">214</span>            const int8_t* p = f + iv * N + iu;
+<span class="ln">215</span>            int32_t top = p[0] * 256 + (p[1] - p[0]) * fu;
+<span class="ln">216</span>            int32_t bot = p[N] * 256 + (p[N + 1] - p[N]) * fu;
+<span class="ln">217</span>            int32_t d = top + (((bot - top) * fv) &gt;&gt; 8);                       // 1/Q клетки, Q8
+<span class="ln">218</span>            int32_t dpx = ((d * FW) / (FACE_SDF_Q * N) * FACE_FISH_MAG[idx]) &gt;&gt; 8;   // экранные px, Q8
+<span class="ln">219</span>            cov = 128 - dpx;                                                  // сама линия, сглаженный край
+<span class="ln">220</span>            if (cov &lt; 0) cov = 0; else if (cov &gt; 255) cov = 255;
+<span class="ln">221</span>            if (d &lt; FACE_GLOW_D_MAX * 256) {                                  // свечение вокруг
+<span class="ln">222</span>              int32_t gi = dpx &gt;&gt; 4; if (gi &lt; 0) gi = 0;
+<span class="ln">223</span>              if (gi &lt; FACE_GLOW_N &amp;&amp; FACE_GLOW[gi] &gt; cov) cov = FACE_GLOW[gi];
+<span class="ln">224</span>            }
+<span class="ln">225</span>          }
+<span class="ln">226</span>        }
+<span class="ln">227</span>        *out++ = pal[cov];
+<span class="ln">228</span>      }
+<span class="ln">229</span>    }
+<span class="ln">230</span>    tft.pushImage(FACE_AREA_X, FACE_AREA_Y + by, FW, bh, bandBuf);
+<span class="ln">231</span>  }
+<span class="ln">232</span>  tft.endWrite();
+<span class="ln">233</span>  tft.setSwapBytes(swap);
+<span class="ln">234</span>}
+<span class="ln">235</span> 
+<span class="ln">236</span>void resetMoodScreen() {}
+<span class="ln">237</span>int moodFace(Mood, uint32_t, uint64_t*, int&amp; cols) { cols = 0; return 0; }
+<span class="ln">238</span>#endif</code></pre><div class="exp"><div class="rng">строки 153–238</div><p>Второй вариант лица — «гладкий неон» (включается <code>FACE_STYLE_PIXEL 0</code>). Сейчас <b>не используется</b>: этот код не попадает в прошивку. Кратко: для каждого пикселя считается расстояние до линии рисунка, по нему — яркость линии и свечения; всё в целых числах, потому что у ESP32-C3 нет блока для дробных вычислений.</p></div></div></section><section id="s4"><h2>info_panel.cpp — нижняя половина экрана</h2><p class="file">src/info_panel.cpp</p><p class="intro">Под лицом — область 170×150 со страницами: датчики, часы, погода, растение, аккумулятор, Wi-Fi. Всё рисуется в <b>спрайт</b> (картинку в памяти), а потом выводится на экран одним куском — поэтому без мерцания.</p><div class="blk"><pre class="code"><code><span class="ln">16</span>static const int Y0 = FACE_AREA_Y + FACE_AREA_H;   // 170
+<span class="ln">17</span>static const int W = 170, H = 320 - Y0;            // 170x150
+<span class="ln">18</span>static const int P_WATERING = 100;                 // экран полива (поверх страниц, пока работает насос)</code></pre><div class="exp"><div class="rng">строки 16–18</div><p>Область панели: начинается с y = 170, размер 170×150. <code>P_WATERING</code> — особая страница «полив», показывается поверх остальных, пока работает насос.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">20</span>static constexpr uint16_t RGB(uint8_t r, uint8_t g, uint8_t b) {
+<span class="ln">21</span>  return ((r &amp; 0xF8) &lt;&lt; 8) | ((g &amp; 0xFC) &lt;&lt; 3) | (b &gt;&gt; 3);
+<span class="ln">22</span>}
+<span class="ln">23</span>static const uint16_t C_BG = 0, C_TILE = RGB(28, 28, 30), C_TRACK = RGB(58, 58, 60),
+<span class="ln">24</span>  C_GRAY = RGB(142, 142, 147), C_DIM = RGB(99, 99, 102), C_WHITE = 0xFFFF, C_DOT = RGB(72, 72, 74),
+<span class="ln">25</span>  C_BLUE = RGB(10, 132, 255), C_GREEN = RGB(48, 209, 88), C_ORANGE = RGB(255, 159, 10),
+<span class="ln">26</span>  C_RED = RGB(255, 69, 58), C_YELLOW = RGB(255, 214, 10), C_TEAL = RGB(100, 210, 255);</code></pre><div class="exp"><div class="rng">строки 20–26</div><p>Перевод цвета RGB в 16-битный формат экрана (5 бит красного, 6 зелёного, 5 синего) и палитра в стиле iOS.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">28</span>static TFT_eSprite* spr = nullptr;
+<span class="ln">29</span>static int cur = P_SENSORS, shown = -1, rotS = 10;
+<span class="ln">30</span>static uint8_t mask = (1 &lt;&lt; P_COUNT) - 1;          // какие страницы листать
+<span class="ln">31</span>static uint32_t lastDraw = 0, pageAt = 0, pumpTotal = 1;
+<span class="ln">32</span>static bool wasPumping = false;</code></pre><div class="exp"><div class="rng">строки 28–32</div><p>Состояние: спрайт, текущая страница, показанная страница, через сколько секунд листать (10), маска страниц для карусели, таймеры.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">34</span>const char* pageName(int p) {
+<span class="ln">35</span>  static const char* n[] = {&quot;Sensors&quot;, &quot;Clock&quot;, &quot;Weather&quot;, &quot;Plant&quot;, &quot;Battery&quot;, &quot;Wi-Fi&quot;};
+<span class="ln">36</span>  return (p &gt;= 0 &amp;&amp; p &lt; P_COUNT) ? n[p] : &quot;&quot;;
+<span class="ln">37</span>}</code></pre><div class="exp"><div class="rng">строки 34–37</div><p>Названия страниц.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">39</span>void begin() {
+<span class="ln">40</span>  Preferences p; p.begin(&quot;ui&quot;, true);
+<span class="ln">41</span>  cur = constrain(p.getInt(&quot;page&quot;, 0), 0, P_COUNT - 1);
+<span class="ln">42</span>  rotS = p.getInt(&quot;rot&quot;, 10);
+<span class="ln">43</span>  mask = p.getUChar(&quot;mask&quot;, (1 &lt;&lt; P_COUNT) - 1);
+<span class="ln">44</span>  p.end();
+<span class="ln">45</span>}
+<span class="ln">46</span>static void save() {
+<span class="ln">47</span>  Preferences p; p.begin(&quot;ui&quot;, false);
+<span class="ln">48</span>  p.putInt(&quot;page&quot;, cur); p.putInt(&quot;rot&quot;, rotS); p.putUChar(&quot;mask&quot;, mask); p.end();
+<span class="ln">49</span>}
+<span class="ln">50</span>int page() { return cur; }
+<span class="ln">51</span>int rotate() { return rotS; }
+<span class="ln">52</span>void setPage(int p) { if (p &lt; 0 || p &gt;= P_COUNT) return; cur = p; pageAt = millis(); save(); }
+<span class="ln">53</span>void setRotate(int s) { rotS = constrain(s, 0, 3600); save(); }
+<span class="ln">54</span>void setMask(uint8_t m) { mask = m &amp; ((1 &lt;&lt; P_COUNT) - 1); save(); }
+<span class="ln">55</span>uint8_t pageMask() { return mask; }</code></pre><div class="exp"><div class="rng">строки 39–55</div><p>Выбранная страница, период листания и маска хранятся во flash (раздел «ui»), их задают из панели. Функции <code>set*</code> меняют и сразу сохраняют.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">56</span>static int following(int p) {
+<span class="ln">57</span>  for (int i = 0; i &lt; P_COUNT; i++) {
+<span class="ln">58</span>    p = (p + 1) % P_COUNT;
+<span class="ln">59</span>    if (!(mask &gt;&gt; p &amp; 1)) continue;                        // выключена в веб-панели
+<span class="ln">60</span>    if (p == P_WEATHER &amp;&amp; !weather::available()) continue;  // погоду без города пропускаем
+<span class="ln">61</span>    if (p == P_BATTERY &amp;&amp; !plant::readings().batOk) continue; // и аккумулятор, если его нет
+<span class="ln">62</span>    return p;
+<span class="ln">63</span>  }
+<span class="ln">64</span>  return p;
+<span class="ln">65</span>}
+<span class="ln">66</span>void nextPage() { cur = following(cur); pageAt = millis(); }</code></pre><div class="exp"><div class="rng">строки 56–66</div><p>Следующая страница: идём по кругу, пропуская выключенные в панели, погоду без города и аккумулятор, если его нет.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">68</span>// ---------- рисование ----------
+<span class="ln">69</span>// Пиксельный текст: шрифт 5x7 жирным (каждая буква утолщена на точку вправо),
+<span class="ln">70</span>// каждая точка — квадрат sc x sc, между буквами — одна точка.
+<span class="ln">71</span>// &#x27;^&#x27; — градус, &#x27;~&#x27; — минус. align: 0 — слева от x, 1 — по центру, 2 — справа.
+<span class="ln">72</span>static const PixGlyph* glyph(char c) {
+<span class="ln">73</span>  c = toupper((unsigned char)c);
+<span class="ln">74</span>  for (int i = 0; i &lt; PIX_FONT_N; i++) if (PIX_FONT[i].c == c) return &amp;PIX_FONT[i];
+<span class="ln">75</span>  return nullptr;
+<span class="ln">76</span>}
+<span class="ln">77</span>static int textW(const String&amp; s, int sc) {
+<span class="ln">78</span>  int w = 0;
+<span class="ln">79</span>  for (size_t i = 0; i &lt; s.length(); i++) {
+<span class="ln">80</span>    const PixGlyph* g = glyph(s[i]);
+<span class="ln">81</span>    w += (g ? g-&gt;w + 1 : 3) * sc + (i + 1 &lt; s.length() ? sc : 0);
+<span class="ln">82</span>  }
+<span class="ln">83</span>  return w;
+<span class="ln">84</span>}
+<span class="ln">85</span>static void text(const String&amp; s, int x, int y, int sc, uint16_t c, uint8_t align = 1) {
+<span class="ln">86</span>  if (align) x -= textW(s, sc) / (align == 1 ? 2 : 1);
+<span class="ln">87</span>  for (size_t i = 0; i &lt; s.length(); i++) {
+<span class="ln">88</span>    const PixGlyph* g = glyph(s[i]);
+<span class="ln">89</span>    if (g)
+<span class="ln">90</span>      for (int r = 0; r &lt; 7; r++) {
+<span class="ln">91</span>        uint8_t b = g-&gt;rows[r] &lt;&lt; 3; b |= b &gt;&gt; 1;          // бит 7 — левый столбец, + сдвиг вправо
+<span class="ln">92</span>        for (int k = 0; k &lt;= g-&gt;w; k++)
+<span class="ln">93</span>          if (b &amp; (0x80 &gt;&gt; k)) spr-&gt;fillRect(x + k * sc, y + r * sc, sc, sc, c);
+<span class="ln">94</span>      }
+<span class="ln">95</span>    x += ((g ? g-&gt;w + 1 : 3) + 1) * sc;
+<span class="ln">96</span>  }
+<span class="ln">97</span>}</code></pre><div class="exp"><div class="rng">строки 68–97</div><p>Свой пиксельный шрифт 5×7 (латиница и цифры). Каждая точка буквы — квадрат <code>sc×sc</code>. Буквы утолщаются на точку вправо (жирный). <code>^</code> рисуется как знак градуса, <code>~</code> — как минус. <code>textW</code> считает ширину для выравнивания по центру или по правому краю.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">99</span>// Пиксельная иконка: каждая клетка — квадрат s x s
+<span class="ln">100</span>static void icon(const PixIcon&amp; ic, int x, int y, int s, uint16_t c) {
+<span class="ln">101</span>  for (int r = 0; r &lt; ic.h; r++)
+<span class="ln">102</span>    for (int k = 0; k &lt; ic.w; k++) {
+<span class="ln">103</span>      char ch = ic.rows[r][k];
+<span class="ln">104</span>      if (ch == &#x27;.&#x27;) continue;
+<span class="ln">105</span>      spr-&gt;fillRect(x + k * s, y + r * s, s, s, ch == &#x27;#&#x27; ? c : icPal(ch));
+<span class="ln">106</span>    }
+<span class="ln">107</span>}
+<span class="ln">108</span>static void iconC(const PixIcon&amp; ic, int cx, int y, int s, uint16_t c) { icon(ic, cx - ic.w * s / 2, y, s, c); }</code></pre><div class="exp"><div class="rng">строки 99–108</div><p>Пиксельная иконка из строк символов: «.» — пусто, «#» — основной цвет, другие символы — цвета палитры.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">110</span>static void bar(int x, int y, int w, int h, float pct, uint16_t c) {
+<span class="ln">111</span>  spr-&gt;fillSmoothRoundRect(x, y, w, h, h / 2, C_TRACK, C_BG);
+<span class="ln">112</span>  int fw = isnan(pct) ? 0 : (int)(w * constrain(pct, 0.f, 100.f) / 100);
+<span class="ln">113</span>  if (fw &gt;= h) spr-&gt;fillSmoothRoundRect(x, y, fw, h, h / 2, c, C_TRACK);
+<span class="ln">114</span>}</code></pre><div class="exp"><div class="rng">строки 110–114</div><p>Полоска прогресса со скруглёнными краями: серая дорожка и заливка на <code>pct</code> процентов.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">116</span>// Погода крупно: значок собирается из облака, солнца, луны, капель. Размер 16x13 клеток.
+<span class="ln">117</span>static void weatherIcon(int cx, int y, int s, int code, bool day, uint16_t tint = 0) {
+<span class="ln">118</span>  int x = cx - 8 * s;
+<span class="ln">119</span>  auto at = [&amp;](const PixIcon&amp; ic, int dx, int dy, uint16_t c) { icon(ic, x + dx * s, y + dy * s, s, tint ? tint : c); };
+<span class="ln">120</span>  auto px = [&amp;](int dx, int dy, uint16_t c) { spr-&gt;fillRect(x + dx * s, y + dy * s, s, s, tint ? tint : c); };
+<span class="ln">121</span>  if (code == 0) { if (day) at(IC_SUN, 2, 1, C_YELLOW); else at(IC_MOON, 3, 1, C_WHITE); return; }
+<span class="ln">122</span>  if (code &lt;= 2) {
+<span class="ln">123</span>    if (day) at(IC_SUN, 5, 0, C_YELLOW); else at(IC_MOON, 6, 0, C_WHITE);
+<span class="ln">124</span>    at(IC_CLOUD, 0, 5, C_WHITE); return;
+<span class="ln">125</span>  }
+<span class="ln">126</span>  if (code == 45 || code == 48) {
+<span class="ln">127</span>    for (int i = 0; i &lt; 4; i++) spr-&gt;fillRect(x + (i % 2) * 2 * s, y + (2 + i * 3) * s, (14 - (i % 2) * 2) * s, s * 2, tint ? tint : C_GRAY);
+<span class="ln">128</span>    return;
+<span class="ln">129</span>  }
+<span class="ln">130</span>  at(IC_CLOUD, 0, 1, code == 3 ? C_GRAY : C_WHITE);
+<span class="ln">131</span>  if (code == 3) return;
+<span class="ln">132</span>  if (code &gt;= 95) { at(IC_BOLT, 6, 8, C_YELLOW); return; }
+<span class="ln">133</span>  bool snow = (code &gt;= 71 &amp;&amp; code &lt;= 77) || code == 85 || code == 86;
+<span class="ln">134</span>  for (int i = 0; i &lt; 3; i++) {
+<span class="ln">135</span>    int dx = 3 + i * 5;
+<span class="ln">136</span>    if (snow) { px(dx, 10, C_WHITE); px(dx - 1, 12, C_WHITE); }
+<span class="ln">137</span>    else { px(dx, 10, C_TEAL); px(dx - 1, 11, C_TEAL); px(dx - 2, 12, C_TEAL); }
+<span class="ln">138</span>  }
+<span class="ln">139</span>}</code></pre><div class="exp"><div class="rng">строки 116–139</div><p>Значок погоды из кусочков по коду WMO: 0 — солнце/луна, 1–2 — солнце с облаком, 45/48 — туман полосами, 3 — серое облако, ≥95 — гроза, снег — белые точки, дождь — голубые косые капли.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">141</span>static String deg(float v) {                        // −3° пиксельным шрифтом: &quot;~3^&quot;
+<span class="ln">142</span>  int t = (int)lroundf(v);
+<span class="ln">143</span>  return (t &lt; 0 ? String(&quot;~&quot;) + String(-t) : String(t)) + &quot;^&quot;;
+<span class="ln">144</span>}</code></pre><div class="exp"><div class="rng">строки 141–144</div><p>Температура для пиксельного шрифта: −3° → «~3^».</p></div></div><div class="blk"><pre class="code"><code><span class="ln">148</span>static void tile(int i, const PixIcon&amp; ic, uint16_t tint, const String&amp; value, uint16_t vc) {
+<span class="ln">149</span>  int x = i &lt; 2 ? 6 + i * 82 : 47, y = 2 + (i / 2) * 68;
+<span class="ln">150</span>  iconC(ic, x + 38, y + 7 + (13 - ic.h), 2, tint);           // иконки по нижнему краю строки
+<span class="ln">151</span>  text(value, x + 38, y + 38, 3, vc);
+<span class="ln">152</span>}</code></pre><div class="exp"><div class="rng">строки 148–152</div><p>Плитка: иконка сверху, крупное число снизу. Плитки 0 и 1 — в верхнем ряду, 2 — по центру снизу.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">154</span>static void pageSensors() {
+<span class="ln">155</span>  const Readings&amp; r = plant::readings();
+<span class="ln">156</span>  const Settings&amp; s = plant::settings();
+<span class="ln">157</span>  float soil = r.soilOk ? r.soilPct : NAN;
+<span class="ln">158</span>  uint16_t c = isnan(soil) ? C_DIM : soil &lt; s.thresholdPct ? C_RED
+<span class="ln">159</span>             : (soil &lt; s.thresholdPct + MOOD_NEUTRAL_MARGIN || soil &gt;= MOOD_SOIL_TOO_WET) ? C_ORANGE : C_WHITE;
+<span class="ln">160</span>  tile(0, IC_DROP, C_BLUE, isnan(soil) ? &quot;--&quot; : String((int)lroundf(soil)) + &quot;%&quot;, c);
+<span class="ln">161</span> 
+<span class="ln">162</span>  c = isnan(r.tempC) ? C_DIM : (r.tempC &gt;= MOOD_TEMP_HOT || r.tempC &lt;= MOOD_TEMP_COLD) ? C_RED : C_WHITE;
+<span class="ln">163</span>  tile(1, IC_THERMO, C_ORANGE, isnan(r.tempC) ? &quot;--&quot; : deg(r.tempC), c);
+<span class="ln">164</span> 
+<span class="ln">165</span>  c = isnan(r.airHumPct) ? C_DIM : r.airHumPct &lt; MOOD_AIR_DRY ? C_ORANGE : C_WHITE;
+<span class="ln">166</span>  tile(2, IC_WIND, C_TEAL, isnan(r.airHumPct) ? &quot;--&quot; : String((int)lroundf(r.airHumPct)) + &quot;%&quot;, c);
+<span class="ln">167</span>}</code></pre><div class="exp"><div class="rng">строки 154–167</div><p>Страница «датчики»: почва (красная — ниже порога, оранжевая — близко к порогу или перелив), температура (красная — жарко/холодно), влажность воздуха (оранжевая — сухо). Нет датчика — «--» серым.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">169</span>static void pageClock() {
+<span class="ln">170</span>  static const char* MON[] = {&quot;JAN&quot;, &quot;FEB&quot;, &quot;MAR&quot;, &quot;APR&quot;, &quot;MAY&quot;, &quot;JUN&quot;, &quot;JUL&quot;, &quot;AUG&quot;, &quot;SEP&quot;, &quot;OCT&quot;, &quot;NOV&quot;, &quot;DEC&quot;};
+<span class="ln">171</span>  String tm = &quot;--:--&quot;, date = &quot;--&quot;;
+<span class="ln">172</span>  bool ok = weather::timeOk();
+<span class="ln">173</span>  if (ok) {
+<span class="ln">174</span>    time_t now = time(nullptr); struct tm t; localtime_r(&amp;now, &amp;t);
+<span class="ln">175</span>    char b[8]; snprintf(b, sizeof(b), &quot;%02d:%02d&quot;, t.tm_hour, t.tm_min); tm = b;
+<span class="ln">176</span>    date = String(t.tm_mday) + &quot; &quot; + MON[t.tm_mon];
+<span class="ln">177</span>  }
+<span class="ln">178</span>  text(tm, 85, 24, 5, ok ? C_WHITE : C_DIM);
+<span class="ln">179</span>  int w = IC_CAL.w * 2 + 10 + textW(date, 3), x = 85 - w / 2;
+<span class="ln">180</span>  icon(IC_CAL, x, 91, 2, C_ORANGE);
+<span class="ln">181</span>  text(date, x + IC_CAL.w * 2 + 10, 89, 3, ok ? C_WHITE : C_DIM, 0);
+<span class="ln">182</span>}</code></pre><div class="exp"><div class="rng">строки 169–182</div><p>Часы: время ЧЧ:ММ крупно и дата с иконкой календаря. Пока время не получено из интернета — «--:--».</p></div></div><div class="blk"><pre class="code"><code><span class="ln">184</span>static void pageWeather() {
+<span class="ln">185</span>  const WeatherNow&amp; w = weather::now();
+<span class="ln">186</span>  if (!weather::available()) {
+<span class="ln">187</span>    weatherIcon(85, 8, 4, 2, true, C_DIM);
+<span class="ln">188</span>    text(&quot;SET CITY&quot;, 85, 84, 2, C_GRAY);
+<span class="ln">189</span>    text(&quot;IN WEB PANEL&quot;, 85, 104, 2, C_GRAY);
+<span class="ln">190</span>    return;
+<span class="ln">191</span>  }
+<span class="ln">192</span>  weatherIcon(85, 8, 4, w.ok ? w.code : 3, w.ok ? w.day : true, w.ok ? 0 : C_DIM);
+<span class="ln">193</span>  text(w.ok ? deg(w.temp) : String(&quot;--^&quot;), 85, 74, 6, w.ok ? C_WHITE : C_DIM);
+<span class="ln">194</span>}</code></pre><div class="exp"><div class="rng">строки 184–194</div><p>Погода: без города — подсказка «SET CITY IN WEB PANEL»; иначе значок и температура.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">196</span>static void pagePlant() {
+<span class="ln">197</span>  const Readings&amp; r = plant::readings();
+<span class="ln">198</span>  float soil = r.soilOk ? r.soilPct : NAN;
+<span class="ln">199</span>  icon(IC_DROP, 10, 56, 2, C_BLUE);
+<span class="ln">200</span>  bar(36, 64, 58, 12, soil, C_BLUE);
+<span class="ln">201</span>  text(isnan(soil) ? String(&quot;--&quot;) : String((int)lroundf(soil)) + &quot;%&quot;, 164, 60, 3, isnan(soil) ? C_DIM : C_WHITE, 2);
+<span class="ln">202</span>}</code></pre><div class="exp"><div class="rng">строки 196–202</div><p>Растение: капля, полоска влажности почвы и проценты.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">204</span>static void pageBattery() {
+<span class="ln">205</span>  const Readings&amp; r = plant::readings();
+<span class="ln">206</span>  const int bw = 96, bh = 48, x = (W - bw - 8) / 2, y = 8, t = 4;   // корпус с «носиком» справа
+<span class="ln">207</span>  float pct = r.batOk ? r.batPct : NAN;
+<span class="ln">208</span>  uint16_t c = isnan(pct) ? C_DIM : pct &lt; 20 ? C_RED : pct &lt; 50 ? C_YELLOW : C_GREEN;
+<span class="ln">209</span>  uint16_t frame = isnan(pct) ? C_DIM : C_WHITE;
+<span class="ln">210</span>  spr-&gt;fillRect(x, y, bw, bh, frame);
+<span class="ln">211</span>  spr-&gt;fillRect(x + t, y + t, bw - 2 * t, bh - 2 * t, C_BG);
+<span class="ln">212</span>  spr-&gt;fillRect(x + bw, y + 14, 8, bh - 28, frame);
+<span class="ln">213</span>  if (!isnan(pct)) {                                 // заливка блоками по 10 %
+<span class="ln">214</span>    int iw = bw - 4 * t, seg = (int)ceilf(pct / 10), sw = iw / 10;
+<span class="ln">215</span>    for (int i = 0; i &lt; seg; i++) spr-&gt;fillRect(x + 2 * t + i * sw, y + 2 * t, sw - 2, bh - 4 * t, c);
+<span class="ln">216</span>  }
+<span class="ln">217</span>  if (isnan(pct)) { text(&quot;NO BATTERY&quot;, 85, 76, 2, C_GRAY); return; }
+<span class="ln">218</span>  text(String((int)lroundf(pct)) + &quot;%&quot;, 85, 68, 5, C_WHITE);
+<span class="ln">219</span>  text(String(r.batV, 2) + &quot;V&quot;, 85, 114, 2, C_GRAY);
+<span class="ln">220</span>}</code></pre><div class="exp"><div class="rng">строки 204–220</div><p>Аккумулятор: нарисованная батарейка с заливкой блоками по 10 %, цвет от зелёного до красного, проценты и вольты. Нет аккумулятора — «NO BATTERY».</p></div></div><div class="blk"><pre class="code"><code><span class="ln">222</span>static void pageWifi() {
+<span class="ln">223</span>  bool on = web::online();
+<span class="ln">224</span>  int rssi = on ? WiFi.RSSI() : -127;
+<span class="ln">225</span>  int lvl = !on ? 0 : rssi &gt; -55 ? 4 : rssi &gt; -65 ? 3 : rssi &gt; -75 ? 2 : 1;
+<span class="ln">226</span>  for (int i = 0; i &lt; 4; i++) {                      // столбики сигнала
+<span class="ln">227</span>    int h = 12 + i * 10;
+<span class="ln">228</span>    spr-&gt;fillRect(52 + i * 18, 50 - h, 12, h, i &lt; lvl ? (lvl == 1 ? C_ORANGE : C_WHITE) : C_TRACK);
+<span class="ln">229</span>  }
+<span class="ln">230</span>  if (!on) { text(&quot;NO WI-FI&quot;, 85, 64, 3, C_RED); text(&quot;RECONNECTING&quot;, 85, 98, 2, C_GRAY); return; }
+<span class="ln">231</span>  String ss = WiFi.SSID(); ss.toUpperCase();
+<span class="ln">232</span>  while (ss.length() &gt; 1 &amp;&amp; textW(ss, 2) &gt; 160) ss.remove(ss.length() - 1);
+<span class="ln">233</span>  text(ss, 85, 62, 2, C_WHITE);
+<span class="ln">234</span>  String ip = WiFi.localIP().toString();
+<span class="ln">235</span>  text(ip, 85, 86, textW(ip, 2) &gt; 164 ? 1 : 2, C_GRAY);
+<span class="ln">236</span>  text(String(rssi) + &quot; DBM&quot;, 85, 110, 2, C_DIM);
+<span class="ln">237</span>}</code></pre><div class="exp"><div class="rng">строки 222–237</div><p>Wi-Fi: 4 столбика уровня сигнала по RSSI, имя сети (обрезается, если не влезает), IP и сила сигнала в dBm.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">239</span>static void pageWatering() {
+<span class="ln">240</span>  iconC(IC_DROP, 85, 4, 4, C_BLUE);
+<span class="ln">241</span>  text(&quot;WATERING&quot;, 85, 68, 3, C_WHITE);
+<span class="ln">242</span>  float done = 100.f * (1.f - plant::pumpLeftMs() / (float)pumpTotal);
+<span class="ln">243</span>  bar(15, 102, 140, 12, done, C_BLUE);
+<span class="ln">244</span>}</code></pre><div class="exp"><div class="rng">строки 239–244</div><p>Экран полива: капля, «WATERING» и полоска — сколько уже прошло.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">246</span>static void dots() {                       // точки — только страницы из карусели (и текущая)
+<span class="ln">247</span>  int list[P_COUNT], n = 0;
+<span class="ln">248</span>  for (int i = 0; i &lt; P_COUNT; i++) if ((mask &gt;&gt; i &amp; 1) || i == cur) list[n++] = i;
+<span class="ln">249</span>  if (n &lt; 2) return;
+<span class="ln">250</span>  for (int k = 0; k &lt; n; k++)
+<span class="ln">251</span>    spr-&gt;fillSmoothCircle(85 + (k * 2 - (n - 1)) * 6, 143, 3, list[k] == cur ? C_WHITE : C_DOT, C_BG);
+<span class="ln">252</span>}</code></pre><div class="exp"><div class="rng">строки 246–252</div><p>Точки внизу: сколько страниц в карусели и какая сейчас.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">254</span>void draw(TFT_eSPI&amp; tft, bool force) {
+<span class="ln">255</span>  uint32_t now = millis();
+<span class="ln">256</span>  bool pumping = plant::pumping();
+<span class="ln">257</span>  if (pumping &amp;&amp; !wasPumping) pumpTotal = max&lt;uint32_t&gt;(plant::pumpLeftMs(), 1);
+<span class="ln">258</span>  if (!pumping &amp;&amp; wasPumping) pageAt = now;
+<span class="ln">259</span>  wasPumping = pumping;
+<span class="ln">260</span>  if (!pumping &amp;&amp; rotS &gt; 0 &amp;&amp; now - pageAt &gt;= rotS * 1000UL) nextPage();</code></pre><div class="exp"><div class="rng">строки 254–260</div><p>Каждый проход <code>loop()</code>. Когда насос включился — запоминаем общую длительность для полоски. Пока насос не работает и включено автолистание — по таймеру следующая страница.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">262</span>  int want = pumping ? P_WATERING : cur;
+<span class="ln">263</span>  bool changed = want != shown;
+<span class="ln">264</span>  if (!force &amp;&amp; !changed &amp;&amp; now - lastDraw &lt; (pumping ? 200u : 1000u)) return;
+<span class="ln">265</span>  lastDraw = now;</code></pre><div class="exp"><div class="rng">строки 262–265</div><p>Что показывать: полив или текущую страницу. Перерисовка не чаще раза в секунду (во время полива — 5 раз в секунду), если страница не сменилась и нет принуждения.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">266</span>  if (!spr) {
+<span class="ln">267</span>    spr = new TFT_eSprite(&amp;tft);
+<span class="ln">268</span>    if (!spr-&gt;createSprite(W, H)) { Serial.println(&quot;info: нет памяти под спрайт&quot;); delete spr; spr = nullptr; return; }
+<span class="ln">269</span>  }</code></pre><div class="exp"><div class="rng">строки 266–269</div><p>Спрайт создаётся один раз при первом рисовании. Нужно 170×150×2 байта ≈ 50 КБ памяти; если не хватило — пишем в лог и не рисуем.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">270</span>  spr-&gt;fillSprite(C_BG);
+<span class="ln">271</span>  switch (want) {
+<span class="ln">272</span>    case P_SENSORS:  pageSensors(); break;
+<span class="ln">273</span>    case P_CLOCK:    pageClock(); break;
+<span class="ln">274</span>    case P_WEATHER:  pageWeather(); break;
+<span class="ln">275</span>    case P_PLANT:    pagePlant(); break;
+<span class="ln">276</span>    case P_BATTERY:  pageBattery(); break;
+<span class="ln">277</span>    case P_WIFI:     pageWifi(); break;
+<span class="ln">278</span>    default:         pageWatering(); break;
+<span class="ln">279</span>  }
+<span class="ln">280</span>  if (!pumping) dots();</code></pre><div class="exp"><div class="rng">строки 270–280</div><p>Очистить спрайт и нарисовать нужную страницу, добавить точки.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">282</span>  if (changed &amp;&amp; !force &amp;&amp; shown &gt;= 0) {          // новая страница наезжает справа
+<span class="ln">283</span>    for (int k = 1; k &lt;= 8; k++) {
+<span class="ln">284</span>      float e = 1 - powf(1 - k / 8.f, 3);
+<span class="ln">285</span>      spr-&gt;pushSprite((int)(W * (1 - e)), Y0);
+<span class="ln">286</span>      delay(12);
+<span class="ln">287</span>    }
+<span class="ln">288</span>  } else spr-&gt;pushSprite(0, Y0);
+<span class="ln">289</span>  shown = want;</code></pre><div class="exp"><div class="rng">строки 282–289</div><p>Вывод на экран. Если страница сменилась — она «въезжает» справа за 8 шагов с замедлением в конце (кубическое сглаживание). Иначе выводится на место.</p></div></div></section><section id="s5"><h2>web.cpp — Wi-Fi, настройка по QR и веб-панель</h2><p class="file">src/web.cpp</p><p class="intro">Веб-модуль подключает горшок к Wi-Fi, при первом запуске показывает QR для настройки и раздаёт веб-панель (страница 192.168.0.100) и API, которым пользуется панель.</p><div class="blk"><pre class="code"><code><span class="ln">17</span>static WebServer server(80);
+<span class="ln">18</span>static DNSServer dns;</code></pre><div class="exp"><div class="rng">строки 17–18</div><p>Веб-сервер на порту 80 и DNS-сервер (для «captive portal»: телефон сам открывает страницу настройки).</p></div></div><div class="blk"><pre class="code"><code><span class="ln">21</span>enum WState { W_SETUP, W_CONNECTING, W_ONLINE };
+<span class="ln">22</span>static WState wstate = W_SETUP;
+<span class="ln">23</span>static String staSsid, staPass, failReason;
+<span class="ln">24</span>static String prevSsid, prevPass, lastFail;     // смена сети из панели: куда вернуться, если не вышло
+<span class="ln">25</span>static bool apOn = false;
+<span class="ln">26</span>static uint32_t connectStart = 0, apOffAt = 0, addrUntil = 0, lastRetry = 0, forgetAt = 0;
+<span class="ln">27</span>static uint32_t screenVer = 1, drawnVer = 0;
+<span class="ln">28</span> 
+<span class="ln">29</span>static const uint32_t CONNECT_TIMEOUT_MS = 20000;   // ждать подключения
+<span class="ln">30</span>static const uint32_t AP_LINGER_MS       = 120000;  // точка доступа живёт ещё 2 мин после успеха
+<span class="ln">31</span>static const uint32_t RETRY_MS           = 60000;   // повтор, если сохранённая сеть пропала
+<span class="ln">32</span>static const uint32_t ADDRESS_SHOW_MS    = 20000;   // адрес панели на экране после подключения</code></pre><div class="exp"><div class="rng">строки 21–32</div><p>Три состояния Wi-Fi: SETUP (настройка, точка доступа), CONNECTING (подключаемся), ONLINE (в сети). Константы: ждать подключения 20 с, точка доступа живёт ещё 2 мин после успеха, повтор раз в минуту, адрес на экране 20 с.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">34</span>static void bump() { screenVer++; }
+<span class="ln">35</span> 
+<span class="ln">36</span>bool online() { return wstate == W_ONLINE &amp;&amp; WiFi.status() == WL_CONNECTED; }
+<span class="ln">37</span>String address() { return &quot;http://&quot; + WiFi.localIP().toString(); }
+<span class="ln">38</span>void showAddress(uint32_t ms) { addrUntil = millis() + ms; bump(); }</code></pre><div class="exp"><div class="rng">строки 34–38</div><p><code>bump</code> увеличивает «версию экрана» — сигнал, что экран Wi-Fi надо перерисовать. <code>online()</code> — в сети ли. <code>address()</code> — «http://IP».</p></div></div><div class="blk"><pre class="code"><code><span class="ln">40</span>static void startAP() {
+<span class="ln">41</span>  if (apOn) return;
+<span class="ln">42</span>  WiFi.mode(WIFI_AP_STA);
+<span class="ln">43</span>  WiFi.softAP(AP_SSID, AP_PASSWORD);
+<span class="ln">44</span>  dns.start(53, &quot;*&quot;, WiFi.softAPIP());          // любой адрес ведёт на горшок (captive portal)
+<span class="ln">45</span>  apOn = true; apOffAt = 0;
+<span class="ln">46</span>  Serial.printf(&quot;Настройка Wi-Fi: сеть %s, пароль %s, http://%s\n&quot;, AP_SSID, AP_PASSWORD,
+<span class="ln">47</span>                WiFi.softAPIP().toString().c_str());
+<span class="ln">48</span>}
+<span class="ln">49</span> 
+<span class="ln">50</span>static void stopAP() {
+<span class="ln">51</span>  if (!apOn) return;
+<span class="ln">52</span>  dns.stop();
+<span class="ln">53</span>  WiFi.softAPdisconnect(true);
+<span class="ln">54</span>  WiFi.mode(WIFI_STA);
+<span class="ln">55</span>  apOn = false;
+<span class="ln">56</span>}</code></pre><div class="exp"><div class="rng">строки 40–56</div><p>Включить/выключить точку доступа SmartPot. Режим AP+STA: горшок одновременно точка доступа и клиент сети. DNS отвечает на любое имя адресом горшка.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">58</span>static void startConnect(const String&amp; ssid, const String&amp; pass) {
+<span class="ln">59</span>  staSsid = ssid; staPass = pass; failReason = &quot;&quot;;
+<span class="ln">60</span>  WiFi.begin(ssid.c_str(), pass.c_str());
+<span class="ln">61</span>  wstate = W_CONNECTING; connectStart = millis(); bump();
+<span class="ln">62</span>  Serial.printf(&quot;Wi-Fi: подключаюсь к %s\n&quot;, ssid.c_str());
+<span class="ln">63</span>}</code></pre><div class="exp"><div class="rng">строки 58–63</div><p>Начать подключение к сети: запомнить имя и пароль, вызвать <code>WiFi.begin</code>, перейти в CONNECTING и засечь время.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">65</span>static void loadCreds() {
+<span class="ln">66</span>  Preferences p; p.begin(&quot;wifi&quot;, true);
+<span class="ln">67</span>  staSsid = p.getString(&quot;ssid&quot;, WIFI_SSID);
+<span class="ln">68</span>  staPass = p.getString(&quot;pass&quot;, WIFI_PASSWORD);
+<span class="ln">69</span>  p.end();
+<span class="ln">70</span>}
+<span class="ln">71</span> 
+<span class="ln">72</span>static void saveCreds() {
+<span class="ln">73</span>  Preferences p; p.begin(&quot;wifi&quot;, false);
+<span class="ln">74</span>  p.putString(&quot;ssid&quot;, staSsid); p.putString(&quot;pass&quot;, staPass);
+<span class="ln">75</span>  p.end();
+<span class="ln">76</span>}</code></pre><div class="exp"><div class="rng">строки 65–76</div><p>Имя и пароль сети хранятся во flash (раздел «wifi»).</p></div></div><div class="blk"><pre class="code"><code><span class="ln">78</span>void forgetWifi() {
+<span class="ln">79</span>  Preferences p; p.begin(&quot;wifi&quot;, false); p.clear(); p.end();
+<span class="ln">80</span>  Serial.println(&quot;Wi-Fi забыт, перезагрузка&quot;);
+<span class="ln">81</span>  WiFi.disconnect(true, true);
+<span class="ln">82</span>  delay(300);
+<span class="ln">83</span>  ESP.restart();
+<span class="ln">84</span>}</code></pre><div class="exp"><div class="rng">строки 78–84</div><p>Забыть сеть: стереть раздел «wifi» и перезагрузиться — горшок вернётся в режим настройки.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">86</span>static void onConnected() {
+<span class="ln">87</span>  wstate = W_ONLINE;
+<span class="ln">88</span>  prevSsid = &quot;&quot;; prevPass = &quot;&quot;;
+<span class="ln">89</span>  saveCreds();
+<span class="ln">90</span>  MDNS.end();
+<span class="ln">91</span>  if (MDNS.begin(&quot;smartpot&quot;)) MDNS.addService(&quot;http&quot;, &quot;tcp&quot;, 80);
+<span class="ln">92</span>  if (apOn) apOffAt = millis() + AP_LINGER_MS;
+<span class="ln">93</span>  showAddress(ADDRESS_SHOW_MS);
+<span class="ln">94</span>  plant::logEvent(&quot;Wi-Fi: %s, %s&quot;, staSsid.c_str(), WiFi.localIP().toString().c_str());
+<span class="ln">95</span>  Serial.printf(&quot;Панель: %s  или  http://smartpot.local\n&quot;, address().c_str());
+<span class="ln">96</span>}</code></pre><div class="exp"><div class="rng">строки 86–96</div><p>Подключились: состояние ONLINE, сохранить сеть, запустить mDNS (адрес <b>smartpot.local</b>), запланировать выключение точки доступа через 2 мин, показать адрес на экране на 20 с, событие в журнал.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">98</span>// ---------- экран: QR-коды и подсказки (шрифты экрана — только латиница) ----------
+<span class="ln">99</span>static TFT_eSPI* qrTft; static int qrX, qrY, qrBox;
+<span class="ln">100</span>static void qrDisplay(esp_qrcode_handle_t q) {
+<span class="ln">101</span>  int n = esp_qrcode_get_size(q), m = qrBox / (n + 4), size = m * (n + 4);
+<span class="ln">102</span>  int x0 = qrX + (qrBox - size) / 2, y0 = qrY + (qrBox - size) / 2;
+<span class="ln">103</span>  qrTft-&gt;fillRect(x0, y0, size, size, TFT_WHITE);              // белое поле — так сканируется лучше
+<span class="ln">104</span>  for (int y = 0; y &lt; n; y++)
+<span class="ln">105</span>    for (int x = 0; x &lt; n; x++)
+<span class="ln">106</span>      if (esp_qrcode_get_module(q, x, y)) qrTft-&gt;fillRect(x0 + (x + 2) * m, y0 + (y + 2) * m, m, m, TFT_BLACK);
+<span class="ln">107</span>}
+<span class="ln">108</span>static void drawQR(TFT_eSPI&amp; tft, const String&amp; text, int x, int y, int box) {
+<span class="ln">109</span>  qrTft = &amp;tft; qrX = x; qrY = y; qrBox = box;
+<span class="ln">110</span>  esp_qrcode_config_t cfg = ESP_QRCODE_CONFIG_DEFAULT();
+<span class="ln">111</span>  cfg.display_func = qrDisplay;
+<span class="ln">112</span>  cfg.max_qrcode_version = 10;
+<span class="ln">113</span>  cfg.qrcode_ecc_level = ESP_QRCODE_ECC_LOW;
+<span class="ln">114</span>  esp_qrcode_generate(&amp;cfg, text.c_str());
+<span class="ln">115</span>}
+<span class="ln">116</span> 
+<span class="ln">117</span>static String qrEscape(const char* s) {
+<span class="ln">118</span>  String o;
+<span class="ln">119</span>  for (; *s; s++) { if (strchr(&quot;\\;,:\&quot;&quot;, *s)) o += &#x27;\\&#x27;; o += *s; }
+<span class="ln">120</span>  return o;
+<span class="ln">121</span>}</code></pre><div class="exp"><div class="rng">строки 98–121</div><p>QR-код рисуется генератором из ESP-IDF прямо на экран: белое поле и чёрные квадратики. <code>qrEscape</code> экранирует спецсимволы в имени/пароле для QR-кода Wi-Fi.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">123</span>bool drawScreen(TFT_eSPI&amp; tft) {
+<span class="ln">124</span>  bool want = wstate != W_ONLINE || (int32_t)(addrUntil - millis()) &gt; 0;
+<span class="ln">125</span>  if (!want) { drawnVer = 0; return false; }
+<span class="ln">126</span>  if (drawnVer == screenVer) return true;
+<span class="ln">127</span>  drawnVer = screenVer;
+<span class="ln">128</span> 
+<span class="ln">129</span>  // вертикальный экран 170x320: QR сверху, текст под ним
+<span class="ln">130</span>  const uint16_t green = tft.color565(70, 200, 90), dim = tft.color565(120, 120, 120), warn = tft.color565(240, 170, 40);
+<span class="ln">131</span>  const int cx = tft.width() / 2;
+<span class="ln">132</span>  tft.fillScreen(TFT_BLACK);
+<span class="ln">133</span>  tft.setTextDatum(MC_DATUM);
+<span class="ln">134</span>  tft.setTextPadding(0);
+<span class="ln">135</span> 
+<span class="ln">136</span>  if (wstate == W_SETUP) {
+<span class="ln">137</span>    drawQR(tft, &quot;WIFI:T:WPA;S:&quot; + qrEscape(AP_SSID) + &quot;;P:&quot; + qrEscape(AP_PASSWORD) + &quot;;;&quot;, 5, 6, 160);
+<span class="ln">138</span>    tft.setTextColor(green, TFT_BLACK);
+<span class="ln">139</span>    tft.drawString(&quot;Wi-Fi setup&quot;, cx, 186, 4);
+<span class="ln">140</span>    tft.setTextColor(TFT_WHITE, TFT_BLACK);
+<span class="ln">141</span>    tft.drawString(&quot;1. Scan the QR&quot;, cx, 220, 2);
+<span class="ln">142</span>    tft.drawString(&quot;with phone camera&quot;, cx, 238, 2);
+<span class="ln">143</span>    tft.drawString(&quot;2. Pick your home&quot;, cx, 262, 2);
+<span class="ln">144</span>    tft.drawString(&quot;Wi-Fi on the page&quot;, cx, 280, 2);
+<span class="ln">145</span>    if (failReason.length()) { tft.setTextColor(warn, TFT_BLACK); tft.drawString(&quot;Failed, try again&quot;, cx, 305, 2); }
+<span class="ln">146</span>    else { tft.setTextColor(dim, TFT_BLACK); tft.drawString(String(AP_SSID) + &quot; / &quot; + AP_PASSWORD, cx, 305, 2); }
+<span class="ln">147</span>  } else if (wstate == W_CONNECTING) {
+<span class="ln">148</span>    tft.setTextColor(green, TFT_BLACK);
+<span class="ln">149</span>    tft.drawString(&quot;Connecting&quot;, cx, 140, 4);
+<span class="ln">150</span>    tft.setTextColor(TFT_WHITE, TFT_BLACK);
+<span class="ln">151</span>    tft.drawString(staSsid, cx, 175, 2);
+<span class="ln">152</span>  } else {
+<span class="ln">153</span>    drawQR(tft, address(), 5, 6, 160);
+<span class="ln">154</span>    tft.setTextColor(green, TFT_BLACK);
+<span class="ln">155</span>    tft.drawString(&quot;Connected!&quot;, cx, 186, 4);
+<span class="ln">156</span>    tft.setTextColor(dim, TFT_BLACK);
+<span class="ln">157</span>    tft.drawString(&quot;Panel:&quot;, cx, 218, 2);
+<span class="ln">158</span>    tft.setTextColor(TFT_WHITE, TFT_BLACK);
+<span class="ln">159</span>    tft.drawString(WiFi.localIP().toString(), cx, 240, 4);
+<span class="ln">160</span>    tft.setTextColor(dim, TFT_BLACK);
+<span class="ln">161</span>    tft.drawString(&quot;smartpot.local&quot;, cx, 268, 2);
+<span class="ln">162</span>    tft.drawString(&quot;Scan QR from the&quot;, cx, 290, 2);
+<span class="ln">163</span>    tft.drawString(&quot;same Wi-Fi network&quot;, cx, 307, 2);
+<span class="ln">164</span>  }
+<span class="ln">165</span>  return true;
+<span class="ln">166</span>}</code></pre><div class="exp"><div class="rng">строки 123–166</div><p>Экран Wi-Fi. Нужен, если не в сети или пока показывается адрес. Перерисовывается только когда «версия» сменилась.<br>SETUP: QR-код «подключиться к SmartPot» и инструкция.<br>CONNECTING: «Connecting» и имя сети.<br>ONLINE: QR-код с адресом панели, IP и smartpot.local.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">168</span>// ---------- маленький помощник для JSON ----------
+<span class="ln">169</span>static void num(String&amp; j, float v, int digits = 1) {
+<span class="ln">170</span>  if (isnan(v)) j += &quot;null&quot;; else j += String(v, digits);
+<span class="ln">171</span>}
+<span class="ln">172</span>static void str(String&amp; j, const char* s) {
+<span class="ln">173</span>  j += &#x27;&quot;&#x27;;
+<span class="ln">174</span>  for (; *s; s++) {
+<span class="ln">175</span>    if (*s == &#x27;&quot;&#x27; || *s == &#x27;\\&#x27;) j += &#x27;\\&#x27;;
+<span class="ln">176</span>    if ((uint8_t)*s &gt;= 0x20) j += *s;
+<span class="ln">177</span>  }
+<span class="ln">178</span>  j += &#x27;&quot;&#x27;;
+<span class="ln">179</span>}
+<span class="ln">180</span> 
+<span class="ln">181</span>static void sendJson(const String&amp; j) {
+<span class="ln">182</span>  server.sendHeader(&quot;Cache-Control&quot;, &quot;no-store&quot;);
+<span class="ln">183</span>  server.send(200, &quot;application/json; charset=utf-8&quot;, j);
+<span class="ln">184</span>}</code></pre><div class="exp"><div class="rng">строки 168–184</div><p>Помощники для сборки JSON вручную: число (NaN → null), строка с экранированием кавычек, отправка с запретом кэширования.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">186</span>static void handleState() {
+<span class="ln">187</span>  const Readings&amp; r = plant::readings();
+<span class="ln">188</span>  const Settings&amp; s = plant::settings();
+<span class="ln">189</span>  uint32_t ms = millis();
+<span class="ln">190</span>  Mood m = currentMood();
+<span class="ln">191</span>  String j; j.reserve(2400);
+<span class="ln">192</span> 
+<span class="ln">193</span>  j += &quot;{\&quot;up\&quot;:&quot;; j += ms / 1000;
+<span class="ln">194</span>  j += &quot;,\&quot;mood\&quot;:&quot;; j += (int)m;
+<span class="ln">195</span>  j += &quot;,\&quot;demo\&quot;:&quot;; j += demoMode() ? &quot;true&quot; : &quot;false&quot;;
+<span class="ln">196</span>  j += &quot;,\&quot;gag\&quot;:&quot;; j += currentGag();
+<span class="ln">197</span>  j += &quot;,\&quot;gagT\&quot;:&quot;; j += gagElapsedMs();
+<span class="ln">198</span> 
+<span class="ln">199</span> 
+<span class="ln">200</span>  j += &quot;,\&quot;has\&quot;:{\&quot;soil\&quot;:&quot;; j += HAS_SOIL ? &quot;true&quot; : &quot;false&quot;;
+<span class="ln">201</span>  j += &quot;,\&quot;air\&quot;:&quot;;   j += HAS_DHT ? &quot;true&quot; : &quot;false&quot;;
+<span class="ln">202</span>  j += &quot;,\&quot;pump\&quot;:&quot;;  j += plant::pumpAvailable() ? &quot;true&quot; : &quot;false&quot;;
+<span class="ln">203</span>  j += &quot;,\&quot;bat\&quot;:&quot;;   j += HAS_BATTERY ? &quot;true&quot; : &quot;false&quot;;
+<span class="ln">204</span>  j += &quot;}&quot;;
+<span class="ln">205</span> 
+<span class="ln">206</span>  j += &quot;,\&quot;soil\&quot;:&quot;; num(j, r.soilOk ? r.soilPct : NAN);
+<span class="ln">207</span>  j += &quot;,\&quot;soilRaw\&quot;:&quot;; j += r.soilOk ? r.soilRaw : -1;
+<span class="ln">208</span>  j += &quot;,\&quot;temp\&quot;:&quot;; num(j, r.tempC);
+<span class="ln">209</span>  j += &quot;,\&quot;hum\&quot;:&quot;; num(j, r.airHumPct, 0);
+<span class="ln">210</span>  j += &quot;,\&quot;err\&quot;:&quot;; j += r.sensorError ? &quot;true&quot; : &quot;false&quot;;
+<span class="ln">211</span> 
+<span class="ln">212</span>  j += &quot;,\&quot;pump\&quot;:{\&quot;on\&quot;:&quot;; j += plant::pumping() ? &quot;true&quot; : &quot;false&quot;;
+<span class="ln">213</span>  j += &quot;,\&quot;left\&quot;:&quot;; j += plant::pumpLeftMs();
+<span class="ln">214</span>  j += &quot;,\&quot;last\&quot;:&quot;; j += plant::lastWateredAgoS();
+<span class="ln">215</span>  j += &quot;,\&quot;count\&quot;:&quot;; j += plant::waterCount();
+<span class="ln">216</span>  j += &quot;}&quot;;
+<span class="ln">217</span> 
+<span class="ln">218</span>  j += &quot;,\&quot;set\&quot;:{\&quot;dry\&quot;:&quot;; j += s.soilDryRaw;
+<span class="ln">219</span>  j += &quot;,\&quot;wet\&quot;:&quot;; j += s.soilWetRaw;
+<span class="ln">220</span>  j += &quot;,\&quot;thr\&quot;:&quot;; j += s.thresholdPct;
+<span class="ln">221</span>  j += &quot;,\&quot;sec\&quot;:&quot;; j += s.pumpSeconds;
+<span class="ln">222</span>  j += &quot;,\&quot;cool\&quot;:&quot;; j += s.cooldownMin;
+<span class="ln">223</span>  j += &quot;,\&quot;auto\&quot;:&quot;; j += s.autoWater ? &quot;true&quot; : &quot;false&quot;;
+<span class="ln">224</span>  j += &quot;,\&quot;maxSec\&quot;:&quot;; j += PUMP_MAX_SECONDS;
+<span class="ln">225</span>  j += &quot;}&quot;;
+<span class="ln">226</span> 
+<span class="ln">227</span>  j += &quot;,\&quot;wifi\&quot;:{\&quot;online\&quot;:&quot;; j += online() ? &quot;true&quot; : &quot;false&quot;;
+<span class="ln">228</span>  j += &quot;,\&quot;ssid\&quot;:&quot;; str(j, staSsid.c_str());
+<span class="ln">229</span>  j += &quot;,\&quot;ip\&quot;:&quot;; str(j, WiFi.localIP().toString().c_str());
+<span class="ln">230</span>  j += &quot;,\&quot;rssi\&quot;:&quot;; j += online() ? WiFi.RSSI() : 0;
+<span class="ln">231</span>  j += &quot;,\&quot;fail\&quot;:&quot;; str(j, lastFail.c_str());
+<span class="ln">232</span>  j += &quot;}&quot;;
+<span class="ln">233</span>  j += &quot;,\&quot;bat\&quot;:&quot;; if (r.batOk) { j += &quot;{\&quot;pct\&quot;:&quot;; num(j, r.batPct, 0); j += &quot;,\&quot;v\&quot;:&quot;; num(j, r.batV, 2); j += &quot;}&quot;; } else j += &quot;null&quot;;
+<span class="ln">234</span>  j += &quot;,\&quot;heap\&quot;:&quot;; j += ESP.getFreeHeap();
+<span class="ln">235</span> 
+<span class="ln">236</span>  j += &quot;,\&quot;screen\&quot;:{\&quot;page\&quot;:&quot;; j += info::page();
+<span class="ln">237</span>  j += &quot;,\&quot;rot\&quot;:&quot;; j += info::rotate();
+<span class="ln">238</span>  j += &quot;,\&quot;mask\&quot;:&quot;; j += info::pageMask();
+<span class="ln">239</span>  j += &quot;,\&quot;city\&quot;:&quot;; str(j, weather::city().c_str());
+<span class="ln">240</span>  j += &quot;}&quot;;
+<span class="ln">241</span> 
+<span class="ln">242</span>  const WeatherNow&amp; real = weather::simulated() ? WeatherNow{false} : weather::now();
+<span class="ln">243</span>  j += &quot;,\&quot;weather\&quot;:{\&quot;city\&quot;:&quot;; str(j, weather::city().c_str());
+<span class="ln">244</span>  j += &quot;,\&quot;lat\&quot;:&quot;; num(j, weather::lat(), 3);
+<span class="ln">245</span>  j += &quot;,\&quot;lon\&quot;:&quot;; num(j, weather::lon(), 3);
+<span class="ln">246</span>  j += &quot;,\&quot;ok\&quot;:&quot;; j += real.ok ? &quot;true&quot; : &quot;false&quot;;
+<span class="ln">247</span>  j += &quot;,\&quot;temp\&quot;:&quot;; num(j, real.ok ? real.temp : NAN);
+<span class="ln">248</span>  j += &quot;,\&quot;code\&quot;:&quot;; j += real.ok ? real.code : -1;
+<span class="ln">249</span>  j += &quot;,\&quot;ago\&quot;:&quot;; j += real.ok ? (millis() - real.at) / 1000 : -1;
+<span class="ln">250</span>  j += &quot;,\&quot;tz\&quot;:&quot;; j += weather::tzMinutes();
+<span class="ln">251</span>  j += &quot;,\&quot;time\&quot;:&quot;; j += weather::timeOk() ? (uint32_t)time(nullptr) : 0;
+<span class="ln">252</span>  j += &quot;}&quot;;
+<span class="ln">253</span> 
+<span class="ln">254</span>  const SimValues&amp; sv = plant::sim();
+<span class="ln">255</span>  const WeatherNow&amp; wn = weather::now();
+<span class="ln">256</span>  j += &quot;,\&quot;sim\&quot;:{\&quot;on\&quot;:&quot;; j += sv.on ? &quot;true&quot; : &quot;false&quot;;
+<span class="ln">257</span>  j += &quot;,\&quot;soil\&quot;:&quot;; num(j, sv.soil, 0);
+<span class="ln">258</span>  j += &quot;,\&quot;temp\&quot;:&quot;; num(j, sv.temp);
+<span class="ln">259</span>  j += &quot;,\&quot;hum\&quot;:&quot;; num(j, sv.hum, 0);
+<span class="ln">260</span>  j += &quot;,\&quot;bat\&quot;:&quot;; num(j, sv.bat, 0);
+<span class="ln">261</span>  j += &quot;,\&quot;w\&quot;:&quot;; j += weather::simulated() ? &quot;true&quot; : &quot;false&quot;;
+<span class="ln">262</span>  j += &quot;,\&quot;wt\&quot;:&quot;; num(j, weather::simulated() ? wn.temp : NAN, 0);
+<span class="ln">263</span>  j += &quot;,\&quot;wc\&quot;:&quot;; j += weather::simulated() ? wn.code : -1;
+<span class="ln">264</span>  j += &quot;,\&quot;wd\&quot;:&quot;; j += (!weather::simulated() || wn.day) ? &quot;true&quot; : &quot;false&quot;;
+<span class="ln">265</span>  j += &quot;}&quot;;
+<span class="ln">266</span> 
+<span class="ln">267</span>  j += &quot;,\&quot;events\&quot;:[&quot;;
+<span class="ln">268</span>  for (int i = 0; i &lt; plant::eventCount(); i++) {
+<span class="ln">269</span>    const PlantEvent&amp; e = plant::event(i);
+<span class="ln">270</span>    if (i) j += &#x27;,&#x27;;
+<span class="ln">271</span>    j += &#x27;[&#x27;; j += e.t; j += &#x27;,&#x27;; str(j, e.text); j += &#x27;]&#x27;;
+<span class="ln">272</span>  }
+<span class="ln">273</span>  j += &quot;]}&quot;;
+<span class="ln">274</span>  sendJson(j);
+<span class="ln">275</span>}</code></pre><div class="exp"><div class="rng">строки 186–275</div><p><b>/api/state</b> — главное, что читает панель каждые пару секунд. Собирает JSON: время работы, эмоция, демо, сценка, какие модули есть, почва/температура/влажность, насос, настройки, Wi-Fi, аккумулятор, свободная память, экран, погода, имитация и журнал событий. Именно его я читал, чтобы проверить ваши датчики.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">277</span>static void handleHistory() {
+<span class="ln">278</span>  int n = plant::historyCount();
+<span class="ln">279</span>  String j; j.reserve(64 + n * 40);
+<span class="ln">280</span>  j += &quot;{\&quot;now\&quot;:&quot;; j += millis() / 1000;
+<span class="ln">281</span>  j += &quot;,\&quot;step\&quot;:&quot;; j += HISTORY_STEP_S;
+<span class="ln">282</span>  const char* keys[] = {&quot;t&quot;, &quot;soil&quot;, &quot;temp&quot;, &quot;hum&quot;};
+<span class="ln">283</span>  for (int k = 0; k &lt; 4; k++) {
+<span class="ln">284</span>    j += &quot;,\&quot;&quot;; j += keys[k]; j += &quot;\&quot;:[&quot;;
+<span class="ln">285</span>    for (int i = 0; i &lt; n; i++) {
+<span class="ln">286</span>      const HistPoint&amp; p = plant::history(i);
+<span class="ln">287</span>      if (i) j += &#x27;,&#x27;;
+<span class="ln">288</span>      switch (k) {
+<span class="ln">289</span>        case 0: j += p.t; break;
+<span class="ln">290</span>        case 1: num(j, p.soil); break;
+<span class="ln">291</span>        case 2: num(j, p.temp); break;
+<span class="ln">292</span>        case 3: num(j, p.hum, 0); break;
+<span class="ln">293</span>      }
+<span class="ln">294</span>    }
+<span class="ln">295</span>    j += &quot;]&quot;;
+<span class="ln">296</span>  }
+<span class="ln">297</span>  j += &quot;}&quot;;
+<span class="ln">298</span>  sendJson(j);
+<span class="ln">299</span>}</code></pre><div class="exp"><div class="rng">строки 277–299</div><p><b>/api/history</b> — история для графиков: четыре массива (время, почва, температура, влажность).</p></div></div><div class="blk"><pre class="code"><code><span class="ln">301</span>static void reply(const char* err) {
+<span class="ln">302</span>  if (err) { String j = &quot;{\&quot;ok\&quot;:false,\&quot;error\&quot;:&quot;; str(j, err); j += &quot;}&quot;; server.send(400, &quot;application/json; charset=utf-8&quot;, j); }
+<span class="ln">303</span>  else sendJson(&quot;{\&quot;ok\&quot;:true}&quot;);
+<span class="ln">304</span>}
+<span class="ln">305</span> 
+<span class="ln">306</span>static void handleWater() {
+<span class="ln">307</span>  uint8_t sec = server.hasArg(&quot;s&quot;) ? server.arg(&quot;s&quot;).toInt() : plant::settings().pumpSeconds;
+<span class="ln">308</span>  reply(plant::waterNow(sec));
+<span class="ln">309</span>}
+<span class="ln">310</span> 
+<span class="ln">311</span>static void handleStop() { plant::stopPump(); reply(nullptr); }</code></pre><div class="exp"><div class="rng">строки 301–311</div><p>Ответ «ок» или ошибка 400 с текстом. <b>/api/water</b> — полить (секунды из запроса или из настроек). <b>/api/stop</b> — остановить.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">313</span>static void handleSettings() {
+<span class="ln">314</span>  Settings&amp; s = plant::settings();
+<span class="ln">315</span>  if (server.hasArg(&quot;thr&quot;))  s.thresholdPct = server.arg(&quot;thr&quot;).toInt();
+<span class="ln">316</span>  if (server.hasArg(&quot;sec&quot;))  s.pumpSeconds  = server.arg(&quot;sec&quot;).toInt();
+<span class="ln">317</span>  if (server.hasArg(&quot;cool&quot;)) s.cooldownMin  = server.arg(&quot;cool&quot;).toInt();
+<span class="ln">318</span>  if (server.hasArg(&quot;dry&quot;))  s.soilDryRaw   = server.arg(&quot;dry&quot;).toInt();
+<span class="ln">319</span>  if (server.hasArg(&quot;wet&quot;))  s.soilWetRaw   = server.arg(&quot;wet&quot;).toInt();
+<span class="ln">320</span>  if (server.hasArg(&quot;auto&quot;)) s.autoWater    = server.arg(&quot;auto&quot;) == &quot;1&quot;;
+<span class="ln">321</span>  plant::saveSettings();
+<span class="ln">322</span>  plant::logEvent(&quot;Настройки сохранены&quot;);
+<span class="ln">323</span>  reply(nullptr);
+<span class="ln">324</span>}
+<span class="ln">325</span> 
+<span class="ln">326</span>static void handleCalibrate() {
+<span class="ln">327</span>  bool dry = server.arg(&quot;which&quot;) != &quot;wet&quot;;
+<span class="ln">328</span>  reply(plant::calibrate(dry) ? nullptr : &quot;датчик почвы не подключён (HAS_SOIL 0 в config.h)&quot;);
+<span class="ln">329</span>}</code></pre><div class="exp"><div class="rng">строки 313–329</div><p><b>/api/settings</b> — сохранить настройки из панели (порог, длительность, пауза, калибровка, автополив). <b>/api/calibrate</b> — кнопки «Сейчас сухо» / «Сейчас в воде».</p></div></div><div class="blk"><pre class="code"><code><span class="ln">331</span>// Экран: какая страница сейчас, какие листать, как часто
+<span class="ln">332</span>static void handleScreen() {
+<span class="ln">333</span>  if (server.hasArg(&quot;mask&quot;)) info::setMask(server.arg(&quot;mask&quot;).toInt());
+<span class="ln">334</span>  if (server.hasArg(&quot;rot&quot;))  info::setRotate(server.arg(&quot;rot&quot;).toInt());
+<span class="ln">335</span>  if (server.hasArg(&quot;page&quot;)) {
+<span class="ln">336</span>    int p = server.arg(&quot;page&quot;).toInt();
+<span class="ln">337</span>    if (p &lt; 0 || p &gt;= info::P_COUNT) return reply(&quot;нет такой страницы&quot;);
+<span class="ln">338</span>    info::setPage(p);
+<span class="ln">339</span>  }
+<span class="ln">340</span>  reply(nullptr);
+<span class="ln">341</span>}
+<span class="ln">342</span> 
+<span class="ln">343</span>// Имитация датчиков и погоды. Пустое значение — «датчика нет».
+<span class="ln">344</span>static float argF(const char* k, float def) {
+<span class="ln">345</span>  if (!server.hasArg(k)) return def;
+<span class="ln">346</span>  String v = server.arg(k); v.trim();
+<span class="ln">347</span>  return v.length() ? v.toFloat() : NAN;
+<span class="ln">348</span>}
+<span class="ln">349</span>static void handleSim() {
+<span class="ln">350</span>  SimValues v = plant::sim();
+<span class="ln">351</span>  if (server.hasArg(&quot;on&quot;)) v.on = server.arg(&quot;on&quot;) == &quot;1&quot;;
+<span class="ln">352</span>  v.soil = argF(&quot;soil&quot;, v.soil); if (!isnan(v.soil)) v.soil = constrain(v.soil, 0.f, 100.f);
+<span class="ln">353</span>  v.temp = argF(&quot;temp&quot;, v.temp);
+<span class="ln">354</span>  v.hum  = argF(&quot;hum&quot;, v.hum);   if (!isnan(v.hum)) v.hum = constrain(v.hum, 0.f, 100.f);
+<span class="ln">355</span>  v.bat  = argF(&quot;bat&quot;, v.bat);   if (!isnan(v.bat)) v.bat = constrain(v.bat, 0.f, 100.f);
+<span class="ln">356</span>  plant::setSim(v);
+<span class="ln">357</span> 
+<span class="ln">358</span>  const WeatherNow&amp; w = weather::now();
+<span class="ln">359</span>  bool wOn = server.hasArg(&quot;w&quot;) ? server.arg(&quot;w&quot;) == &quot;1&quot; : weather::simulated();
+<span class="ln">360</span>  float wt = argF(&quot;wt&quot;, weather::simulated() ? w.temp : 20);
+<span class="ln">361</span>  int wc = server.hasArg(&quot;wc&quot;) ? server.arg(&quot;wc&quot;).toInt() : (weather::simulated() ? w.code : 2);
+<span class="ln">362</span>  bool wd = server.hasArg(&quot;wd&quot;) ? server.arg(&quot;wd&quot;) == &quot;1&quot; : (weather::simulated() ? w.day : true);
+<span class="ln">363</span>  weather::setSim(wOn, isnan(wt) ? 20 : wt, wc, wd);
+<span class="ln">364</span>  reply(nullptr);
+<span class="ln">365</span>}</code></pre><div class="exp"><div class="rng">строки 331–365</div><p><b>/api/screen</b> — страница, автолистание, какие страницы листать. <b>/api/sim</b> — имитация датчиков и погоды (пустое поле = «датчика нет»).</p></div></div><div class="blk"><pre class="code"><code><span class="ln">367</span>// Погода: поиск города, выбор города, часовой пояс
+<span class="ln">368</span>static void handleGeocode() {
+<span class="ln">369</span>  String q = server.arg(&quot;q&quot;); q.trim();
+<span class="ln">370</span>  if (q.length() &lt; 2) return reply(&quot;введите название города&quot;);
+<span class="ln">371</span>  if (!online()) return reply(&quot;горшок не в сети&quot;);
+<span class="ln">372</span>  String list = weather::geocode(q);
+<span class="ln">373</span>  if (list == &quot;null&quot;) return reply((String(&quot;сервис поиска не ответил (&quot;) + weather::lastHttpError() + &quot; ), попробуйте ещё раз&quot;).c_str());
+<span class="ln">374</span>  sendJson(&quot;{\&quot;ok\&quot;:true,\&quot;list\&quot;:&quot; + list + &quot;}&quot;);
+<span class="ln">375</span>}
+<span class="ln">376</span>static void handlePlace() {
+<span class="ln">377</span>  if (server.arg(&quot;clear&quot;) == &quot;1&quot;) { weather::setPlace(NAN, NAN, &quot;&quot;); plant::logEvent(&quot;Город для погоды убран&quot;); return reply(nullptr); }
+<span class="ln">378</span>  float la = server.arg(&quot;lat&quot;).toFloat(), lo = server.arg(&quot;lon&quot;).toFloat();
+<span class="ln">379</span>  String c = server.arg(&quot;city&quot;); c.trim();
+<span class="ln">380</span>  if (!server.hasArg(&quot;lat&quot;) || !server.hasArg(&quot;lon&quot;) || la &lt; -90 || la &gt; 90 || lo &lt; -180 || lo &gt; 180) return reply(&quot;неверные координаты&quot;);
+<span class="ln">381</span>  if (c.length() &gt; 60) c = c.substring(0, 60);
+<span class="ln">382</span>  weather::setPlace(la, lo, c);
+<span class="ln">383</span>  plant::logEvent(&quot;Погода: %s&quot;, c.c_str());
+<span class="ln">384</span>  reply(nullptr);
+<span class="ln">385</span>}
+<span class="ln">386</span>static void handleTz() {
+<span class="ln">387</span>  if (!server.hasArg(&quot;tz&quot;)) return reply(&quot;нет часового пояса&quot;);
+<span class="ln">388</span>  int tz = server.arg(&quot;tz&quot;).toInt();
+<span class="ln">389</span>  if (tz &lt; -720 || tz &gt; 840) return reply(&quot;неверный часовой пояс&quot;);
+<span class="ln">390</span>  weather::setTzMinutes(tz);
+<span class="ln">391</span>  reply(nullptr);
+<span class="ln">392</span>}</code></pre><div class="exp"><div class="rng">строки 367–392</div><p>Погода: <b>/api/geocode</b> — поиск города через Open-Meteo, <b>/api/place</b> — выбрать город (или убрать), <b>/api/tz</b> — часовой пояс (панель берёт его из браузера).</p></div></div><div class="blk"><pre class="code"><code><span class="ln">394</span>static void handleGag() {
+<span class="ln">395</span>  int g = server.arg(&quot;g&quot;).toInt();
+<span class="ln">396</span>  if (g &lt; 0 || g &gt;= gagCount()) return reply(&quot;нет такой анимации&quot;);
+<span class="ln">397</span>  playGag(g);
+<span class="ln">398</span>  reply(nullptr);
+<span class="ln">399</span>}
+<span class="ln">400</span> 
+<span class="ln">401</span>static void handleMood() {
+<span class="ln">402</span>  int m = server.arg(&quot;m&quot;).toInt();
+<span class="ln">403</span>  if (m &lt; 0 || m &gt;= MOOD_COUNT) return reply(&quot;нет такой эмоции&quot;);
+<span class="ln">404</span>  showMoodFor((Mood)m, 30000);
+<span class="ln">405</span>  reply(nullptr);
+<span class="ln">406</span>}</code></pre><div class="exp"><div class="rng">строки 394–406</div><p><b>/api/gag</b> — запустить сценку, <b>/api/mood</b> — показать эмоцию на 30 с.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">409</span>// ---------- настройка Wi-Fi ----------
+<span class="ln">410</span>static String scanCache = &quot;[]&quot;;
+<span class="ln">411</span>static void handleScan() {
+<span class="ln">412</span>  int n = WiFi.scanComplete();
+<span class="ln">413</span>  bool busy = false;
+<span class="ln">414</span>  if (n == WIFI_SCAN_FAILED || server.hasArg(&quot;refresh&quot;)) { WiFi.scanNetworks(true); busy = true; }
+<span class="ln">415</span>  else if (n == WIFI_SCAN_RUNNING) busy = true;
+<span class="ln">416</span>  else if (n &gt;= 0) {
+<span class="ln">417</span>    String j = &quot;[&quot;;
+<span class="ln">418</span>    int added = 0;
+<span class="ln">419</span>    for (int i = 0; i &lt; n; i++) {
+<span class="ln">420</span>      String ss = WiFi.SSID(i);
+<span class="ln">421</span>      if (!ss.length()) continue;
+<span class="ln">422</span>      bool dup = false;
+<span class="ln">423</span>      for (int k = 0; k &lt; i; k++) if (WiFi.SSID(k) == ss) { dup = true; break; }
+<span class="ln">424</span>      if (dup) continue;
+<span class="ln">425</span>      if (added++) j += &#x27;,&#x27;;
+<span class="ln">426</span>      j += &quot;{\&quot;ssid\&quot;:&quot;; str(j, ss.c_str());
+<span class="ln">427</span>      j += &quot;,\&quot;rssi\&quot;:&quot;; j += WiFi.RSSI(i);
+<span class="ln">428</span>      j += &quot;,\&quot;open\&quot;:&quot;; j += WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? &quot;true&quot; : &quot;false&quot;;
+<span class="ln">429</span>      j += &quot;}&quot;;
+<span class="ln">430</span>    }
+<span class="ln">431</span>    j += &quot;]&quot;;
+<span class="ln">432</span>    scanCache = j;
+<span class="ln">433</span>    WiFi.scanDelete();
+<span class="ln">434</span>  }
+<span class="ln">435</span>  sendJson(String(&quot;{\&quot;busy\&quot;:&quot;) + (busy ? &quot;true&quot; : &quot;false&quot;) + &quot;,\&quot;list\&quot;:&quot; + scanCache + &quot;}&quot;);
+<span class="ln">436</span>}</code></pre><div class="exp"><div class="rng">строки 409–436</div><p><b>/api/scan</b> — список сетей. Сканирование идёт в фоне: первый запрос запускает его и отвечает «busy», следующие получают список без повторов и пустых имён.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">438</span>static void handleWifiSet() {
+<span class="ln">439</span>  String ss = server.arg(&quot;ssid&quot;);
+<span class="ln">440</span>  if (!ss.length()) return reply(&quot;не выбрана сеть&quot;);
+<span class="ln">441</span>  if (wstate == W_ONLINE) { prevSsid = staSsid; prevPass = staPass; }
+<span class="ln">442</span>  lastFail = &quot;&quot;;
+<span class="ln">443</span>  reply(nullptr);
+<span class="ln">444</span>  delay(100);                                     // ответ успевает уйти до отключения
+<span class="ln">445</span>  startConnect(ss, server.arg(&quot;pass&quot;));
+<span class="ln">446</span>}
+<span class="ln">447</span> 
+<span class="ln">448</span>static void handleWifiState() {
+<span class="ln">449</span>  String j = &quot;{\&quot;state\&quot;:\&quot;&quot;;
+<span class="ln">450</span>  j += wstate == W_ONLINE ? &quot;online&quot; : wstate == W_CONNECTING ? &quot;connecting&quot; : &quot;setup&quot;;
+<span class="ln">451</span>  j += &quot;\&quot;,\&quot;ssid\&quot;:&quot;; str(j, staSsid.c_str());
+<span class="ln">452</span>  j += &quot;,\&quot;ip\&quot;:&quot;; str(j, WiFi.localIP().toString().c_str());
+<span class="ln">453</span>  j += &quot;,\&quot;fail\&quot;:&quot;; str(j, failReason.c_str());
+<span class="ln">454</span>  j += &quot;}&quot;;
+<span class="ln">455</span>  sendJson(j);
+<span class="ln">456</span>}
+<span class="ln">457</span> 
+<span class="ln">458</span>static void handleForget() { reply(nullptr); forgetAt = millis() + 500; }</code></pre><div class="exp"><div class="rng">строки 438–458</div><p><b>/api/wifi</b> POST — подключиться к другой сети. Если горшок уже был в сети — запоминаем старую, чтобы вернуться к ней, если новая не подключится. Сначала ответ, потом через 100 мс подключение (иначе ответ не успеет уйти). GET — состояние Wi-Fi. <b>/api/wifi/forget</b> — забыть сеть через 0.5 с.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">460</span>static bool viaAP() { return apOn &amp;&amp; server.client().localIP() == WiFi.softAPIP(); }
+<span class="ln">461</span> 
+<span class="ln">462</span>static void sendPage(const char* html) {
+<span class="ln">463</span>  server.sendHeader(&quot;Cache-Control&quot;, &quot;no-store&quot;);
+<span class="ln">464</span>  server.send_P(200, &quot;text/html; charset=utf-8&quot;, html);
+<span class="ln">465</span>}</code></pre><div class="exp"><div class="rng">строки 460–465</div><p>Пришёл ли запрос через точку доступа SmartPot (а не из домашней сети). Отправка HTML-страницы из flash.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">467</span>void begin() {
+<span class="ln">468</span>  WiFi.persistent(false);
+<span class="ln">469</span>  loadCreds();
+<span class="ln">470</span>  if (staSsid.length()) { WiFi.mode(WIFI_STA); startConnect(staSsid, staPass); }
+<span class="ln">471</span>  else { startAP(); wstate = W_SETUP; }
+<span class="ln">472</span>  WiFi.setSleep(false);
+<span class="ln">473</span> </code></pre><div class="exp"><div class="rng">строки 467–473</div><p>Запуск: если сеть сохранена — подключаемся; иначе точка доступа и режим настройки. <code>setSleep(false)</code> — не экономить энергию радио, иначе панель отвечает с задержками.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">474</span>  // в режиме настройки корень — страница настройки, из домашней сети — панель
+<span class="ln">475</span>  server.on(&quot;/&quot;, HTTP_GET, [] { sendPage(viaAP() &amp;&amp; wstate != W_ONLINE ? SETUP_HTML : PANEL_HTML); });
+<span class="ln">476</span>  server.on(&quot;/panel&quot;, HTTP_GET, [] { sendPage(PANEL_HTML); });
+<span class="ln">477</span>  server.on(&quot;/setup&quot;, HTTP_GET, [] { sendPage(SETUP_HTML); });
+<span class="ln">478</span>  server.on(&quot;/api/state&quot;, HTTP_GET, handleState);
+<span class="ln">479</span>  server.on(&quot;/api/history&quot;, HTTP_GET, handleHistory);
+<span class="ln">480</span>  server.on(&quot;/api/water&quot;, HTTP_POST, handleWater);
+<span class="ln">481</span>  server.on(&quot;/api/stop&quot;, HTTP_POST, handleStop);
+<span class="ln">482</span>  server.on(&quot;/api/settings&quot;, HTTP_POST, handleSettings);
+<span class="ln">483</span>  server.on(&quot;/api/calibrate&quot;, HTTP_POST, handleCalibrate);
+<span class="ln">484</span>  server.on(&quot;/api/mood&quot;, HTTP_POST, handleMood);
+<span class="ln">485</span>  server.on(&quot;/api/gag&quot;, HTTP_POST, handleGag);
+<span class="ln">486</span>  server.on(&quot;/api/screen&quot;, HTTP_POST, handleScreen);
+<span class="ln">487</span>  server.on(&quot;/api/sim&quot;, HTTP_POST, handleSim);
+<span class="ln">488</span>  server.on(&quot;/api/geocode&quot;, HTTP_GET, handleGeocode);
+<span class="ln">489</span>  server.on(&quot;/api/place&quot;, HTTP_POST, handlePlace);
+<span class="ln">490</span>  server.on(&quot;/api/tz&quot;, HTTP_POST, handleTz);
+<span class="ln">491</span>  server.on(&quot;/api/scan&quot;, HTTP_GET, handleScan);
+<span class="ln">492</span>  server.on(&quot;/api/wifi&quot;, HTTP_GET, handleWifiState);
+<span class="ln">493</span>  server.on(&quot;/api/wifi&quot;, HTTP_POST, handleWifiSet);
+<span class="ln">494</span>  server.on(&quot;/api/wifi/forget&quot;, HTTP_POST, handleForget);</code></pre><div class="exp"><div class="rng">строки 474–494</div><p>Таблица адресов: какой адрес какой функцией обслуживается. На «/» через точку доступа — страница настройки, из домашней сети — панель.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">495</span>  server.onNotFound([] {
+<span class="ln">496</span>    // телефоны проверяют интернет запросами вроде /generate_204 — отправляем на настройку
+<span class="ln">497</span>    if (apOn) {
+<span class="ln">498</span>      server.sendHeader(&quot;Location&quot;, &quot;http://&quot; + WiFi.softAPIP().toString() + &quot;/&quot;, true);
+<span class="ln">499</span>      server.send(302, &quot;text/plain&quot;, &quot;&quot;);
+<span class="ln">500</span>    } else server.send(404, &quot;text/plain&quot;, &quot;not found&quot;);
+<span class="ln">501</span>  });
+<span class="ln">502</span>  server.begin();</code></pre><div class="exp"><div class="rng">строки 495–502</div><p>Неизвестный адрес: в режиме настройки — перенаправить на страницу настройки (так телефон показывает «Войти в сеть»), иначе 404.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">505</span>void loop() {
+<span class="ln">506</span>  if (apOn) dns.processNextRequest();
+<span class="ln">507</span>  server.handleClient();
+<span class="ln">508</span>  uint32_t now = millis();
+<span class="ln">509</span> 
+<span class="ln">510</span>  if (forgetAt &amp;&amp; (int32_t)(now - forgetAt) &gt; 0) forgetWifi();</code></pre><div class="exp"><div class="rng">строки 505–510</div><p>Каждый проход: обработать DNS (если точка доступа включена) и входящие HTTP-запросы; если после кнопки «забыть сеть» прошло 0.5 с — забыть.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">512</span>  switch (wstate) {
+<span class="ln">513</span>    case W_CONNECTING:
+<span class="ln">514</span>      if (WiFi.status() == WL_CONNECTED) onConnected();
+<span class="ln">515</span>      else if (now - connectStart &gt; CONNECT_TIMEOUT_MS) {
+<span class="ln">516</span>        failReason = WiFi.status() == WL_NO_SSID_AVAIL ? &quot;сеть не найдена&quot; : &quot;не удалось подключиться — проверьте пароль&quot;;
+<span class="ln">517</span>        Serial.printf(&quot;Wi-Fi: %s\n&quot;, failReason.c_str());
+<span class="ln">518</span>        if (prevSsid.length()) {                       // меняли сеть из панели — возвращаемся к старой
+<span class="ln">519</span>          lastFail = &quot;«&quot; + staSsid + &quot;»: &quot; + failReason;
+<span class="ln">520</span>          plant::logEvent(&quot;Wi-Fi: не вышло, назад к %s&quot;, prevSsid.c_str());
+<span class="ln">521</span>          String s = prevSsid, p = prevPass; prevSsid = &quot;&quot;;
+<span class="ln">522</span>          startConnect(s, p);
+<span class="ln">523</span>          break;
+<span class="ln">524</span>        }
+<span class="ln">525</span>        WiFi.disconnect();
+<span class="ln">526</span>        wstate = W_SETUP; lastRetry = now;
+<span class="ln">527</span>        startAP(); bump();
+<span class="ln">528</span>      }
+<span class="ln">529</span>      break;</code></pre><div class="exp"><div class="rng">строки 512–529</div><p>Подключаемся: получилось — <code>onConnected</code>. Не вышло за 20 с — причина («сеть не найдена» или «проверьте пароль»). Если меняли сеть из панели — возвращаемся к старой. Иначе — режим настройки с точкой доступа.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">530</span>    case W_SETUP:
+<span class="ln">531</span>      // сохранённая сеть могла просто пропасть (роутер выключен) — пробуем снова,
+<span class="ln">532</span>      // но только пока к точке доступа никто не подключён, чтобы не мешать настройке
+<span class="ln">533</span>      if (staSsid.length() &amp;&amp; WiFi.softAPgetStationNum() == 0 &amp;&amp; now - lastRetry &gt; RETRY_MS) {
+<span class="ln">534</span>        lastRetry = now; WiFi.begin(staSsid.c_str(), staPass.c_str());
+<span class="ln">535</span>      }
+<span class="ln">536</span>      if (staSsid.length() &amp;&amp; WiFi.status() == WL_CONNECTED) onConnected();
+<span class="ln">537</span>      break;</code></pre><div class="exp"><div class="rng">строки 530–537</div><p>В режиме настройки раз в минуту пробуем сохранённую сеть снова (роутер мог быть выключен), но только пока к точке доступа никто не подключён — чтобы не мешать настройке с телефона.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">538</span>    case W_ONLINE:
+<span class="ln">539</span>      if (apOn &amp;&amp; apOffAt &amp;&amp; (int32_t)(now - apOffAt) &gt; 0) stopAP();
+<span class="ln">540</span>      break;
+<span class="ln">541</span>  }</code></pre><div class="exp"><div class="rng">строки 538–541</div><p>В сети: через 2 мин после подключения выключить точку доступа.</p></div></div></section><section id="s6"><h2>weather.cpp — время и погода</h2><p class="file">src/weather.cpp</p><p class="intro">Точное время берётся из интернета (NTP), погода — с бесплатного сервиса Open-Meteo без ключа. Запрос погоды идёт в отдельной задаче FreeRTOS, чтобы лицо на экране не замирало, пока ждём ответ.</p><div class="blk"><pre class="code"><code><span class="ln">10</span>static int tz = 300;                         // минуты от UTC (Ташкент: +5)
+<span class="ln">11</span>static float la = NAN, lo = NAN;
+<span class="ln">12</span>static String place;
+<span class="ln">13</span>static WeatherNow cur = {false, NAN, NAN, NAN, -1, true, 0};
+<span class="ln">14</span>static WeatherNow simW = {true, 20, NAN, NAN, 2, true, 0};
+<span class="ln">15</span>static bool simOn = false;
+<span class="ln">16</span>static volatile bool busy = false, want = true;
+<span class="ln">17</span>static uint32_t lastTry = 0, lastNtp = 0;
+<span class="ln">18</span>static bool ntpStarted = false;
+<span class="ln">19</span> 
+<span class="ln">20</span>static const uint32_t REFRESH_MS = 15 * 60 * 1000UL;   // погода раз в 15 минут
+<span class="ln">21</span>static const uint32_t RETRY_MS   = 60 * 1000UL;        // после ошибки — через минуту</code></pre><div class="exp"><div class="rng">строки 10–21</div><p>Состояние: часовой пояс в минутах (300 = UTC+5, Ташкент), координаты и название города, текущая погода, имитация. <code>volatile</code> — переменная меняется из другой задачи. Погода раз в 15 мин, после ошибки — через минуту.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">23</span>static void load() {
+<span class="ln">24</span>  Preferences p; p.begin(&quot;svc&quot;, true);
+<span class="ln">25</span>  tz = p.getInt(&quot;tz&quot;, 300);
+<span class="ln">26</span>  la = p.getFloat(&quot;lat&quot;, NAN); lo = p.getFloat(&quot;lon&quot;, NAN);
+<span class="ln">27</span>  place = p.getString(&quot;city&quot;, &quot;&quot;);
+<span class="ln">28</span>  p.end();
+<span class="ln">29</span>}
+<span class="ln">30</span> 
+<span class="ln">31</span>static void startNtp() {
+<span class="ln">32</span>  configTime((long)tz * 60, 0, &quot;pool.ntp.org&quot;, &quot;time.google.com&quot;);
+<span class="ln">33</span>  ntpStarted = true; lastNtp = millis();
+<span class="ln">34</span>}
+<span class="ln">35</span> 
+<span class="ln">36</span>void begin() { load(); }</code></pre><div class="exp"><div class="rng">строки 23–36</div><p>Чтение часового пояса и города из flash. <code>startNtp</code> — запустить синхронизацию времени с серверами pool.ntp.org и time.google.com.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">38</span>bool timeOk() { return time(nullptr) &gt; 1700000000; }
+<span class="ln">39</span>int tzMinutes() { return tz; }
+<span class="ln">40</span>void setTzMinutes(int m) {
+<span class="ln">41</span>  if (m &lt; -720 || m &gt; 840 || m == tz) return;
+<span class="ln">42</span>  tz = m;
+<span class="ln">43</span>  Preferences p; p.begin(&quot;svc&quot;, false); p.putInt(&quot;tz&quot;, tz); p.end();
+<span class="ln">44</span>  if (ntpStarted) startNtp();
+<span class="ln">45</span>}</code></pre><div class="exp"><div class="rng">строки 38–45</div><p>Время считается полученным, если оно позже ноября 2023 (1700000000 секунд с 1970). Смена часового пояса сохраняется и перезапускает NTP.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">47</span>bool hasPlace() { return !isnan(la) &amp;&amp; !isnan(lo); }
+<span class="ln">48</span>const String&amp; city() { return place; }
+<span class="ln">49</span>float lat() { return la; }
+<span class="ln">50</span>float lon() { return lo; }
+<span class="ln">51</span>const WeatherNow&amp; now() { return simOn ? simW : cur; }
+<span class="ln">52</span>void setSim(bool on, float temp, int code, bool day) {
+<span class="ln">53</span>  simOn = on; simW.temp = temp; simW.code = code; simW.day = day; simW.at = millis();
+<span class="ln">54</span>}
+<span class="ln">55</span>bool simulated() { return simOn; }
+<span class="ln">56</span>bool available() { return simOn || hasPlace(); }
+<span class="ln">57</span>void refresh() { want = true; }
+<span class="ln">58</span> 
+<span class="ln">59</span>void setPlace(float lat, float lon, const String&amp; c) {
+<span class="ln">60</span>  la = lat; lo = lon; place = c;
+<span class="ln">61</span>  Preferences p; p.begin(&quot;svc&quot;, false);
+<span class="ln">62</span>  p.putFloat(&quot;lat&quot;, la); p.putFloat(&quot;lon&quot;, lo); p.putString(&quot;city&quot;, place);
+<span class="ln">63</span>  p.end();
+<span class="ln">64</span>  cur.ok = false; want = true;
+<span class="ln">65</span>}</code></pre><div class="exp"><div class="rng">строки 47–65</div><p>Город, имитация погоды, выбор города (сохранить во flash и сразу запросить погоду).</p></div></div><div class="blk"><pre class="code"><code><span class="ln">67</span>// ---------- HTTP: сначала http, если не вышло — https без проверки сертификата ----------
+<span class="ln">68</span>static String httpErr;
+<span class="ln">69</span>static bool httpGet(const String&amp; hostPath, String&amp; body) {
+<span class="ln">70</span>  httpErr = &quot;&quot;;
+<span class="ln">71</span>  for (int secure = 0; secure &lt; 2; secure++) {
+<span class="ln">72</span>    HTTPClient http;
+<span class="ln">73</span>    http.setTimeout(8000);
+<span class="ln">74</span>    WiFiClient plain; WiFiClientSecure tls;
+<span class="ln">75</span>    bool ok;
+<span class="ln">76</span>    if (secure) { tls.setInsecure(); ok = http.begin(tls, &quot;https://&quot; + hostPath); }
+<span class="ln">77</span>    else ok = http.begin(plain, &quot;http://&quot; + hostPath);
+<span class="ln">78</span>    if (!ok) { httpErr += secure ? &quot; https:begin&quot; : &quot; http:begin&quot;; continue; }
+<span class="ln">79</span>    int code = http.GET();
+<span class="ln">80</span>    if (code == 200) { body = http.getString(); http.end(); if (body.length()) return true; code = -100; }
+<span class="ln">81</span>    httpErr += String(secure ? &quot; https:&quot; : &quot; http:&quot;) + code;
+<span class="ln">82</span>    http.end();
+<span class="ln">83</span>  }
+<span class="ln">84</span>  return false;
+<span class="ln">85</span>}</code></pre><div class="exp"><div class="rng">строки 67–85</div><p>HTTP-запрос: сначала обычный http, если не вышло — https без проверки сертификата. Ошибки копятся в строку, панель показывает её при сбое.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">87</span>// Число после &quot;key&quot;: внутри фрагмента, начинающегося с section (например &quot;\&quot;current\&quot;:{&quot;)
+<span class="ln">88</span>static float jsonNum(const String&amp; j, const char* section, const char* key, int index = 0) {
+<span class="ln">89</span>  int s = j.indexOf(section); if (s &lt; 0) return NAN;
+<span class="ln">90</span>  String k = String(&quot;\&quot;&quot;) + key + &quot;\&quot;:&quot;;
+<span class="ln">91</span>  int p = j.indexOf(k, s); if (p &lt; 0) return NAN;
+<span class="ln">92</span>  p += k.length();
+<span class="ln">93</span>  if (j[p] == &#x27;[&#x27;) {                            // массив — берём элемент index
+<span class="ln">94</span>    p++;
+<span class="ln">95</span>    for (int i = 0; i &lt; index; i++) { p = j.indexOf(&#x27;,&#x27;, p); if (p &lt; 0) return NAN; p++; }
+<span class="ln">96</span>  }
+<span class="ln">97</span>  return j.substring(p, p + 16).toFloat();
+<span class="ln">98</span>}</code></pre><div class="exp"><div class="rng">строки 87–98</div><p>Мини-разбор JSON без библиотеки: найти раздел, в нём ключ и прочитать число после него (для массивов — элемент по индексу).</p></div></div><div class="blk"><pre class="code"><code><span class="ln">100</span>static void fetchTask(void*) {
+<span class="ln">101</span>  char path[200];
+<span class="ln">102</span>  snprintf(path, sizeof(path),
+<span class="ln">103</span>           &quot;api.open-meteo.com/v1/forecast?latitude=%.4f&amp;longitude=%.4f&quot;
+<span class="ln">104</span>           &quot;&amp;current=temperature_2m,weather_code,is_day&amp;daily=temperature_2m_max,temperature_2m_min&quot;
+<span class="ln">105</span>           &quot;&amp;timezone=auto&amp;forecast_days=1&quot;, la, lo);
+<span class="ln">106</span>  String body;
+<span class="ln">107</span>  if (httpGet(path, body)) {
+<span class="ln">108</span>    WeatherNow w;
+<span class="ln">109</span>    w.temp = jsonNum(body, &quot;\&quot;current\&quot;:{&quot;, &quot;temperature_2m&quot;);
+<span class="ln">110</span>    w.code = (int)jsonNum(body, &quot;\&quot;current\&quot;:{&quot;, &quot;weather_code&quot;);
+<span class="ln">111</span>    w.day  = jsonNum(body, &quot;\&quot;current\&quot;:{&quot;, &quot;is_day&quot;) &gt; 0.5f;
+<span class="ln">112</span>    w.tmax = jsonNum(body, &quot;\&quot;daily\&quot;:{&quot;, &quot;temperature_2m_max&quot;);
+<span class="ln">113</span>    w.tmin = jsonNum(body, &quot;\&quot;daily\&quot;:{&quot;, &quot;temperature_2m_min&quot;);
+<span class="ln">114</span>    w.at = millis();
+<span class="ln">115</span>    w.ok = !isnan(w.temp);
+<span class="ln">116</span>    if (w.ok) cur = w;
+<span class="ln">117</span>    Serial.printf(&quot;Погода: %.1f°C, код %d\n&quot;, w.temp, w.code);
+<span class="ln">118</span>  } else Serial.println(&quot;Погода: нет ответа&quot;);
+<span class="ln">119</span>  busy = false;
+<span class="ln">120</span>  vTaskDelete(nullptr);
+<span class="ln">121</span>}</code></pre><div class="exp"><div class="rng">строки 100–121</div><p>Задача, которая качает погоду: температура, код погоды, день/ночь, максимум и минимум за день. Успешно — обновляем. В конце задача удаляет сама себя.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">123</span>void loop() {
+<span class="ln">124</span>  if (WiFi.status() != WL_CONNECTED) return;
+<span class="ln">125</span>  uint32_t ms = millis();
+<span class="ln">126</span>  if (!ntpStarted || (!timeOk() &amp;&amp; ms - lastNtp &gt; 30000)) startNtp();
+<span class="ln">127</span> 
+<span class="ln">128</span>  if (!hasPlace() || busy) return;
+<span class="ln">129</span>  bool due = want || (cur.ok ? ms - cur.at &gt; REFRESH_MS : ms - lastTry &gt; RETRY_MS);
+<span class="ln">130</span>  if (!due || (lastTry &amp;&amp; ms - lastTry &lt; 10000)) return;
+<span class="ln">131</span>  want = false; lastTry = ms; busy = true;
+<span class="ln">132</span>  if (xTaskCreate(fetchTask, &quot;weather&quot;, 8192, nullptr, 1, nullptr) != pdPASS) busy = false;
+<span class="ln">133</span>}</code></pre><div class="exp"><div class="rng">строки 123–133</div><p>Каждый проход: без Wi-Fi ничего не делаем. Запускаем NTP (и повторяем раз в 30 с, пока время не получено). Если есть город и пора обновиться — запускаем задачу погоды, не чаще раза в 10 с.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">135</span>// ---------- поиск города (вызывается из веб-сервера, блокирует на время запроса) ----------
+<span class="ln">136</span>static String urlEncode(const String&amp; s) {
+<span class="ln">137</span>  String o; char b[4];
+<span class="ln">138</span>  for (uint8_t c : s) {
+<span class="ln">139</span>    if ((c &lt; 128 &amp;&amp; isalnum(c)) || c == &#x27;-&#x27; || c == &#x27;_&#x27; || c == &#x27;.&#x27;) o += (char)c;   // кириллицу — только через %XX
+<span class="ln">140</span>    else { snprintf(b, sizeof(b), &quot;%%%02X&quot;, c); o += b; }
+<span class="ln">141</span>  }
+<span class="ln">142</span>  return o;
+<span class="ln">143</span>}
+<span class="ln">144</span> 
+<span class="ln">145</span>String geocode(const String&amp; q) {
+<span class="ln">146</span>  String body;
+<span class="ln">147</span>  if (!httpGet(&quot;geocoding-api.open-meteo.com/v1/search?count=6&amp;language=ru&amp;format=json&amp;name=&quot; + urlEncode(q), body))
+<span class="ln">148</span>    return &quot;null&quot;;
+<span class="ln">149</span>  httpErr = &quot;&quot;;
+<span class="ln">150</span>  // Ответ уже JSON — выбираем нужные поля, чтобы не гнать в браузер лишнее
+<span class="ln">151</span>  String out = &quot;[&quot;;
+<span class="ln">152</span>  int p = body.indexOf(&quot;\&quot;results\&quot;:[&quot;);
+<span class="ln">153</span>  int n = 0;
+<span class="ln">154</span>  while (p &gt;= 0) {
+<span class="ln">155</span>    int s = body.indexOf(&#x27;{&#x27;, p); if (s &lt; 0) break;
+<span class="ln">156</span>    int e = body.indexOf(&#x27;}&#x27;, s); if (e &lt; 0) break;
+<span class="ln">157</span>    String o = body.substring(s, e + 1);
+<span class="ln">158</span>    auto field = [&amp;](const char* k) -&gt; String {
+<span class="ln">159</span>      String key = String(&quot;\&quot;&quot;) + k + &quot;\&quot;:&quot;;
+<span class="ln">160</span>      int i = o.indexOf(key); if (i &lt; 0) return &quot;&quot;;
+<span class="ln">161</span>      i += key.length();
+<span class="ln">162</span>      if (o[i] == &#x27;&quot;&#x27;) { int j = o.indexOf(&#x27;&quot;&#x27;, i + 1); return o.substring(i, j + 1); }
+<span class="ln">163</span>      int j = i; while (j &lt; (int)o.length() &amp;&amp; o[j] != &#x27;,&#x27; &amp;&amp; o[j] != &#x27;}&#x27;) j++;
+<span class="ln">164</span>      return o.substring(i, j);
+<span class="ln">165</span>    };
+<span class="ln">166</span>    String name = field(&quot;name&quot;), lat = field(&quot;latitude&quot;), lon = field(&quot;longitude&quot;);
+<span class="ln">167</span>    if (name.length() &amp;&amp; lat.length() &amp;&amp; lon.length()) {
+<span class="ln">168</span>      if (n++) out += &#x27;,&#x27;;
+<span class="ln">169</span>      String admin = field(&quot;admin1&quot;), country = field(&quot;country&quot;);
+<span class="ln">170</span>      out += &quot;{\&quot;name\&quot;:&quot; + name + &quot;,\&quot;lat\&quot;:&quot; + lat + &quot;,\&quot;lon\&quot;:&quot; + lon +
+<span class="ln">171</span>             &quot;,\&quot;admin\&quot;:&quot; + (admin.length() ? admin : &quot;\&quot;\&quot;&quot;) + &quot;,\&quot;country\&quot;:&quot; + (country.length() ? country : &quot;\&quot;\&quot;&quot;) + &quot;}&quot;;
+<span class="ln">172</span>    }
+<span class="ln">173</span>    p = e + 1;                                   // за объектом — &#x27;,&#x27; (дальше следующий) или &#x27;]&#x27; (конец)
+<span class="ln">174</span>    while (p &lt; (int)body.length() &amp;&amp; isspace((uint8_t)body[p])) p++;
+<span class="ln">175</span>    if (p &gt;= (int)body.length() || body[p] != &#x27;,&#x27;) break;
+<span class="ln">176</span>  }
+<span class="ln">177</span>  return out + &quot;]&quot;;
+<span class="ln">178</span>}</code></pre><div class="exp"><div class="rng">строки 135–178</div><p>Поиск города: название кодируется для URL (кириллица — через %XX), запрос к Open-Meteo, из ответа выбираются только нужные поля (название, область, страна, координаты) — до 6 вариантов.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">182</span>const char* codeText(int c) {
+<span class="ln">183</span>  switch (c) {
+<span class="ln">184</span>    case 0: return &quot;Clear&quot;;
+<span class="ln">185</span>    case 1: return &quot;Mostly clear&quot;;
+<span class="ln">186</span>    case 2: return &quot;Partly cloudy&quot;;
+<span class="ln">187</span>    case 3: return &quot;Overcast&quot;;
+<span class="ln">188</span>    case 45: case 48: return &quot;Fog&quot;;
+<span class="ln">189</span>    case 51: case 53: case 55: case 56: case 57: return &quot;Drizzle&quot;;
+<span class="ln">190</span>    case 61: case 63: case 65: case 66: case 67: return &quot;Rain&quot;;
+<span class="ln">191</span>    case 71: case 73: case 75: case 77: return &quot;Snow&quot;;
+<span class="ln">192</span>    case 80: case 81: case 82: return &quot;Showers&quot;;
+<span class="ln">193</span>    case 85: case 86: return &quot;Snow showers&quot;;
+<span class="ln">194</span>    case 95: case 96: case 99: return &quot;Thunderstorm&quot;;
+<span class="ln">195</span>  }
+<span class="ln">196</span>  return &quot;-&quot;;
+<span class="ln">197</span>}</code></pre><div class="exp"><div class="rng">строки 182–197</div><p>Текстовое название кода погоды WMO.</p></div></div></section><section id="s7"><h2>mqtt_link.cpp — связь с MQTT-брокером</h2><p class="file">src/mqtt_link.cpp</p><p class="intro">Сейчас выключен (<code>HAS_MQTT 0</code>). Когда включён: публикует статус, состояние и показания, принимает только подписанные команды.</p><div class="blk"><pre class="code"><code><span class="ln">4</span>#if HAS_MQTT
+<span class="ln">5</span>#include &lt;WiFi.h&gt;
+<span class="ln">6</span>#include &lt;WiFiClient.h&gt;
+<span class="ln">7</span>#include &lt;PubSubClient.h&gt;
+<span class="ln">8</span>#define ARDUINOJSON_USE_LONG_LONG 1   // ts в командах — миллисекунды с 1970
+<span class="ln">9</span>#include &lt;ArduinoJson.h&gt;
+<span class="ln">10</span>#include &lt;Preferences.h&gt;
+<span class="ln">11</span>#include &lt;mbedtls/md.h&gt;
+<span class="ln">12</span>#include &lt;sys/time.h&gt;
+<span class="ln">13</span>#include &quot;secrets.h&quot;
+<span class="ln">14</span>#include &quot;plant.h&quot;
+<span class="ln">15</span>#include &quot;weather.h&quot;
+<span class="ln">16</span>#include &quot;web.h&quot;</code></pre><div class="exp"><div class="rng">строки 4–16</div><p>Если <code>HAS_MQTT 0</code>, весь код до <code>#else</code> не компилируется, а внизу остаются пустые функции — прошивка их вызывает, но они ничего не делают.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">20</span>static const char* const T_STATUS = MQTT_BASE_TOPIC &quot;/status&quot;;
+<span class="ln">21</span>static const char* const T_STATE  = MQTT_BASE_TOPIC &quot;/state&quot;;
+<span class="ln">22</span>static const char* const T_SENSOR = MQTT_BASE_TOPIC &quot;/sensor&quot;;
+<span class="ln">23</span>static const char* const T_CMD    = MQTT_BASE_TOPIC &quot;/cmd&quot;;
+<span class="ln">24</span> 
+<span class="ln">25</span>static const uint32_t RETRY_MIN_MS  = 5000;    // после неудачи 5 с, потом реже, до минуты:
+<span class="ln">26</span>static const uint32_t RETRY_MAX_MS  = 60000;   // connect() блокирует, а лицо на экране замирает
+<span class="ln">27</span>static const uint32_t CHECK_MS      = 2000;    // как часто сравнивать состояние и показания
+<span class="ln">28</span>static const uint32_t HEARTBEAT_MS  = 60000;   // отправить заново, даже если ничего не менялось
+<span class="ln">29</span>static const long long CMD_MAX_AGE_MS = 120000;
+<span class="ln">30</span> 
+<span class="ln">31</span>static WiFiClient net;
+<span class="ln">32</span>static PubSubClient mq(net);
+<span class="ln">33</span>static bool up = false, failLogged = false;
+<span class="ln">34</span>static uint32_t lastTry = 0, retryMs = RETRY_MIN_MS, lastCheck = 0;
+<span class="ln">35</span>static uint32_t stateAt = 0, sensorAt = 0;
+<span class="ln">36</span>static String sentState, sentSensor, clientId;
+<span class="ln">37</span>static long long lastCmdTs = 0;               // последняя принятая команда (хранится во flash)</code></pre><div class="exp"><div class="rng">строки 20–37</div><p>Имена топиков из базового (<code>home/pot1/status</code> и т. д.), интервалы, клиент MQTT поверх обычного TCP-соединения, состояние подключения, последние отправленные сообщения и последний принятый <code>ts</code> команды.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">43</span>static void publish(const char* topic, const String&amp; s) {
+<span class="ln">44</span>  if (!mq.publish(topic, s.c_str(), true)) Serial.printf(&quot;[mqtt] не удалось отправить в %s\n&quot;, topic);
+<span class="ln">45</span>}
+<span class="ln">46</span> 
+<span class="ln">47</span>static String buildState() {
+<span class="ln">48</span>  const Settings&amp; st = plant::settings();
+<span class="ln">49</span>  JsonDocument d;
+<span class="ln">50</span>  d[&quot;mood&quot;] = moodName(currentMood());
+<span class="ln">51</span>  d[&quot;pumping&quot;] = plant::pumping();
+<span class="ln">52</span>  d[&quot;auto&quot;] = st.autoWater;
+<span class="ln">53</span>  d[&quot;threshold&quot;] = st.thresholdPct;
+<span class="ln">54</span>  d[&quot;pumpSeconds&quot;] = st.pumpSeconds;
+<span class="ln">55</span>  d[&quot;pumpAvailable&quot;] = plant::pumpAvailable();
+<span class="ln">56</span>  d[&quot;waterCount&quot;] = plant::waterCount();
+<span class="ln">57</span>  int32_t ago = plant::lastWateredAgoS();
+<span class="ln">58</span>  if (ago &gt;= 0) d[&quot;lastWateredS&quot;] = ago / 60 * 60;   // до минуты, чтобы не слать каждую секунду
+<span class="ln">59</span>  else d[&quot;lastWateredS&quot;] = nullptr;
+<span class="ln">60</span>  String s; serializeJson(d, s); return s;
+<span class="ln">61</span>}</code></pre><div class="exp"><div class="rng">строки 43–61</div><p>Отправка с флагом retained (брокер хранит последнее сообщение и сразу отдаёт его новым подписчикам). <code>buildState</code> собирает JSON состояния: эмоция, полив, автополив, порог, длительность, сколько раз и когда поливали (до минуты).</p></div></div><div class="blk"><pre class="code"><code><span class="ln">63</span>static String buildSensor() {
+<span class="ln">64</span>  const Readings&amp; r = plant::readings();
+<span class="ln">65</span>  JsonDocument d;
+<span class="ln">66</span>  if (r.soilOk) d[&quot;soil&quot;] = (int)lroundf(r.soilPct); else d[&quot;soil&quot;] = nullptr;
+<span class="ln">67</span>  if (r.airOk) {
+<span class="ln">68</span>    d[&quot;temperature&quot;] = roundf(r.tempC * 10) / 10;
+<span class="ln">69</span>    d[&quot;humidity&quot;] = (int)lroundf(r.airHumPct);
+<span class="ln">70</span>  } else { d[&quot;temperature&quot;] = nullptr; d[&quot;humidity&quot;] = nullptr; }
+<span class="ln">71</span>  if (r.batOk) d[&quot;battery&quot;] = (int)lroundf(r.batPct); else d[&quot;battery&quot;] = nullptr;
+<span class="ln">72</span>  String s; serializeJson(d, s); return s;
+<span class="ln">73</span>}</code></pre><div class="exp"><div class="rng">строки 63–73</div><p>JSON показаний: почва и влажность целыми, температура с одной цифрой после запятой, аккумулятор. Нет датчика — null.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">76</span>static void report(bool force) {
+<span class="ln">77</span>  uint32_t now = millis();
+<span class="ln">78</span>  String s = buildState();
+<span class="ln">79</span>  if (force || s != sentState || now - stateAt &gt; HEARTBEAT_MS) { publish(T_STATE, s); sentState = s; stateAt = now; }
+<span class="ln">80</span>  s = buildSensor();
+<span class="ln">81</span>  if (force || s != sentSensor || now - sensorAt &gt; HEARTBEAT_MS) { publish(T_SENSOR, s); sentSensor = s; sensorAt = now; }
+<span class="ln">82</span>}</code></pre><div class="exp"><div class="rng">строки 76–82</div><p>Отправить состояние и показания, если они изменились или прошла минута (heartbeat).</p></div></div><div class="blk"><pre class="code"><code><span class="ln">86</span>static long long nowMs() {
+<span class="ln">87</span>  struct timeval tv; gettimeofday(&amp;tv, nullptr);
+<span class="ln">88</span>  return (long long)tv.tv_sec * 1000 + tv.tv_usec / 1000;
+<span class="ln">89</span>}
+<span class="ln">90</span> 
+<span class="ln">91</span>static void hmacHex(const char* msg, char out[65]) {
+<span class="ln">92</span>  uint8_t mac[32];
+<span class="ln">93</span>  mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), (const uint8_t*)DEVICE_TOKEN,
+<span class="ln">94</span>                  strlen(DEVICE_TOKEN), (const uint8_t*)msg, strlen(msg), mac);
+<span class="ln">95</span>  for (int i = 0; i &lt; 32; i++) snprintf(out + i * 2, 3, &quot;%02x&quot;, mac[i]);
+<span class="ln">96</span>}
+<span class="ln">97</span> 
+<span class="ln">98</span>// Сравнение за постоянное время: подпись нельзя подобрать по времени ответа
+<span class="ln">99</span>static bool sameSecret(const char* a, const char* b) {
+<span class="ln">100</span>  size_t n = strlen(a);
+<span class="ln">101</span>  if (n != strlen(b)) return false;
+<span class="ln">102</span>  uint8_t diff = 0;
+<span class="ln">103</span>  for (size_t i = 0; i &lt; n; i++) diff |= a[i] ^ b[i];
+<span class="ln">104</span>  return diff == 0;
+<span class="ln">105</span>}</code></pre><div class="exp"><div class="rng">строки 86–105</div><p>Текущее время в мс с 1970. <code>hmacHex</code> — подпись HMAC-SHA256 ключом <code>DEVICE_TOKEN</code> в виде hex. <code>sameSecret</code> — сравнение подписей за одинаковое время, чтобы подпись нельзя было подобрать по времени ответа.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">109</span>static void handleCommand(const byte* payload, unsigned int len) {
+<span class="ln">110</span>  JsonDocument d;
+<span class="ln">111</span>  if (deserializeJson(d, payload, len)) return reject(&quot;неверный JSON&quot;);
+<span class="ln">112</span>  const char* action = d[&quot;action&quot;] | &quot;&quot;;
+<span class="ln">113</span>  long long ts = d[&quot;ts&quot;] | 0LL;
+<span class="ln">114</span>  const char* sig = d[&quot;sig&quot;] | &quot;&quot;;
+<span class="ln">115</span>  if (ts &lt;= 0) return reject(&quot;нет ts&quot;);</code></pre><div class="exp"><div class="rng">строки 109–115</div><p>Разбор команды: JSON, поле action, метка времени ts, подпись sig.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">117</span>  char msg[64];
+<span class="ln">118</span>  int seconds = 0; bool on = false;
+<span class="ln">119</span>  if (!strcmp(action, &quot;water&quot;)) {
+<span class="ln">120</span>    seconds = d[&quot;seconds&quot;] | 0;
+<span class="ln">121</span>    if (seconds &lt; 1 || seconds &gt; PUMP_MAX_SECONDS) return reject(&quot;seconds вне 1..PUMP_MAX_SECONDS&quot;);
+<span class="ln">122</span>    snprintf(msg, sizeof(msg), &quot;water:%d:%lld&quot;, seconds, ts);
+<span class="ln">123</span>  } else if (!strcmp(action, &quot;stop&quot;)) {
+<span class="ln">124</span>    snprintf(msg, sizeof(msg), &quot;stop:%lld&quot;, ts);
+<span class="ln">125</span>  } else if (!strcmp(action, &quot;auto&quot;)) {
+<span class="ln">126</span>    if (!d[&quot;on&quot;].is&lt;bool&gt;()) return reject(&quot;для auto нужен on&quot;);
+<span class="ln">127</span>    on = d[&quot;on&quot;];
+<span class="ln">128</span>    snprintf(msg, sizeof(msg), &quot;auto:%d:%lld&quot;, on ? 1 : 0, ts);
+<span class="ln">129</span>  } else return reject(&quot;action: water, stop или auto&quot;);</code></pre><div class="exp"><div class="rng">строки 117–129</div><p>Для каждой команды — строка, которую должен был подписать сервер: <code>water:4:ts</code>, <code>stop:ts</code>, <code>auto:1:ts</code>. Полив больше 20 с отклоняется сразу.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">131</span>  char expected[65];
+<span class="ln">132</span>  hmacHex(msg, expected);
+<span class="ln">133</span>  if (!sameSecret(sig, expected)) return reject(&quot;неверная подпись (проверьте DEVICE_TOKEN)&quot;);
+<span class="ln">134</span>  if (!weather::timeOk()) return reject(&quot;часы ещё не синхронизированы&quot;);
+<span class="ln">135</span>  long long skew = nowMs() - ts;
+<span class="ln">136</span>  if (skew &gt; CMD_MAX_AGE_MS || skew &lt; -CMD_MAX_AGE_MS) return reject(&quot;ts отличается от часов больше чем на 2 мин&quot;);
+<span class="ln">137</span>  if (ts &lt;= lastCmdTs) return reject(&quot;уже выполнена (повтор)&quot;);
+<span class="ln">138</span>  lastCmdTs = ts;
+<span class="ln">139</span>  Preferences p; p.begin(&quot;mqtt&quot;, false); p.putULong64(&quot;ts&quot;, (uint64_t)ts); p.end();</code></pre><div class="exp"><div class="rng">строки 131–139</div><p>Проверки: подпись совпадает; часы горшка уже синхронизированы; ts отличается от часов не больше чем на 2 мин; ts новее последней принятой команды (защита от повтора). Принятый ts сохраняется во flash.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">141</span>  if (seconds) {
+<span class="ln">142</span>    const char* err = plant::waterNow(seconds);
+<span class="ln">143</span>    if (err) Serial.printf(&quot;[mqtt] полив не начат: %s\n&quot;, err);
+<span class="ln">144</span>    else plant::logEvent(&quot;Полив %d с по MQTT&quot;, seconds);
+<span class="ln">145</span>  } else if (!strcmp(action, &quot;stop&quot;)) {
+<span class="ln">146</span>    plant::stopPump();
+<span class="ln">147</span>  } else {
+<span class="ln">148</span>    plant::settings().autoWater = on;
+<span class="ln">149</span>    plant::saveSettings();
+<span class="ln">150</span>    plant::logEvent(&quot;Автополив %s по MQTT&quot;, on ? &quot;вкл&quot; : &quot;выкл&quot;);
+<span class="ln">151</span>  }
+<span class="ln">152</span>  report(false);   // подтверждение — новое состояние
+<span class="ln">153</span>}</code></pre><div class="exp"><div class="rng">строки 141–153</div><p>Выполнение: полив, стоп или включить/выключить автополив. Сразу отправляется новое состояние — это подтверждение для сервера.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">161</span>void begin() {
+<span class="ln">162</span>  Preferences p; p.begin(&quot;mqtt&quot;, true); lastCmdTs = (long long)p.getULong64(&quot;ts&quot;, 0); p.end();
+<span class="ln">163</span>  clientId = &quot;pot-&quot; + WiFi.macAddress(); clientId.replace(&quot;:&quot;, &quot;&quot;);
+<span class="ln">164</span>  mq.setServer(MQTT_HOST, MQTT_PORT);
+<span class="ln">165</span>  mq.setCallback(onMessage);
+<span class="ln">166</span>  mq.setBufferSize(512);
+<span class="ln">167</span>  mq.setKeepAlive(15);       // брокер объявит «offline» через ~22 с после пропажи
+<span class="ln">168</span>  mq.setSocketTimeout(3);
+<span class="ln">169</span>  Serial.printf(&quot;[mqtt] брокер %s:%d, топики %s/...\n&quot;, MQTT_HOST, MQTT_PORT, MQTT_BASE_TOPIC);
+<span class="ln">170</span>}</code></pre><div class="exp"><div class="rng">строки 161–170</div><p>Запуск: прочитать последний ts, имя клиента «pot-» + MAC, адрес брокера, обработчик сообщений, буфер 512 байт, keepalive 15 с.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">172</span>void loop() {
+<span class="ln">173</span>  if (!web::online()) {
+<span class="ln">174</span>    if (up) {
+<span class="ln">175</span>      // без DISCONNECT, чтобы брокер разослал наш «offline»
+<span class="ln">176</span>      net.stop(); up = false; failLogged = false;
+<span class="ln">177</span>      Serial.println(&quot;[mqtt] отключён: нет Wi-Fi&quot;);
+<span class="ln">178</span>    }
+<span class="ln">179</span>    return;
+<span class="ln">180</span>  }</code></pre><div class="exp"><div class="rng">строки 172–180</div><p>Нет Wi-Fi — закрыть соединение без DISCONNECT: тогда брокер сам разошлёт «offline» (last will).</p></div></div><div class="blk"><pre class="code"><code><span class="ln">181</span>  if (mq.connected()) {
+<span class="ln">182</span>    mq.loop();
+<span class="ln">183</span>    uint32_t now = millis();
+<span class="ln">184</span>    if (now - lastCheck &gt;= CHECK_MS) { lastCheck = now; report(false); }
+<span class="ln">185</span>    return;
+<span class="ln">186</span>  }</code></pre><div class="exp"><div class="rng">строки 181–186</div><p>Подключены: принять входящие и раз в 2 с проверить, не изменилось ли что-то для отправки.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">187</span>  if (up) { up = false; failLogged = false; Serial.printf(&quot;[mqtt] связь потеряна (%d)\n&quot;, mq.state()); lastTry = 0; }
+<span class="ln">188</span>  if (lastTry &amp;&amp; millis() - lastTry &lt; retryMs) return;
+<span class="ln">189</span>  lastTry = millis();
+<span class="ln">190</span> 
+<span class="ln">191</span>  if (!mq.connect(clientId.c_str(), MQTT_USER, MQTT_PASSWORD, T_STATUS, 1, true, &quot;offline&quot;)) {
+<span class="ln">192</span>    if (!failLogged) { Serial.printf(&quot;[mqtt] не подключиться к %s:%d (код %d), повторяю\n&quot;, MQTT_HOST, MQTT_PORT, mq.state()); failLogged = true; }
+<span class="ln">193</span>    retryMs = min(retryMs * 2, RETRY_MAX_MS);
+<span class="ln">194</span>    return;
+<span class="ln">195</span>  }</code></pre><div class="exp"><div class="rng">строки 187–195</div><p>Не подключены: попытки с растущей паузой 5 → 10 → 20 → … → 60 с. <code>connect</code> блокирует на время попытки, поэтому часто пробовать нельзя — лицо будет замирать.</p></div></div><div class="blk"><pre class="code"><code><span class="ln">196</span>  up = true; failLogged = false; retryMs = RETRY_MIN_MS;
+<span class="ln">197</span>  Serial.printf(&quot;[mqtt] подключён как %s\n&quot;, clientId.c_str());
+<span class="ln">198</span>  plant::logEvent(&quot;MQTT: подключён к брокеру&quot;);
+<span class="ln">199</span>  mq.subscribe(T_CMD, 1);
+<span class="ln">200</span>  mq.publish(T_STATUS, &quot;online&quot;, true);
+<span class="ln">201</span>  report(true);</code></pre><div class="exp"><div class="rng">строки 196–201</div><p>Подключились: подписка на команды, «online» в статус, полная отправка состояния и показаний.</p></div></div></section></main></div>
+</body></html>

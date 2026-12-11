@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f5f5f2">
+<title>Умный горшок</title>
+<style>
+:root{--bg:#f5f5f2;--card:#fff;--ink:#16181a;--mut:#80858a;--line:#e7e7e3;--ok:#2fa24a;--bad:#d8453b;--warn:#e19a1b;--acc:#16181a}
+@media (prefers-color-scheme:dark){:root{--bg:#111213;--card:#1b1c1e;--ink:#f0f0ee;--mut:#8b9095;--line:#2a2b2e;--acc:#f0f0ee}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:520px;margin:0 auto;padding:28px 18px calc(28px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:22px}
+h1{font-size:24px;font-weight:650;letter-spacing:-.01em}
+.st{font-size:14px;color:var(--mut);display:flex;align-items:center;gap:7px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mut)}
+.dot.ok{background:var(--ok)}.dot.bad{background:var(--bad)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.m{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 14px 16px}
+.m .l{font-size:13px;color:var(--mut)}
+.m .v{font-size:34px;font-weight:600;letter-spacing:-.02em;margin-top:6px;font-variant-numeric:tabular-nums}
+.m .v small{font-size:17px;font-weight:500;color:var(--mut);margin-left:2px}
+.m.low .v{color:var(--bad)}
+.rows{background:var(--card);border:1px solid var(--line);border-radius:16px;margin-top:10px}
+.r{display:flex;justify-content:space-between;gap:12px;padding:13px 16px;border-top:1px solid var(--line);font-size:15px}
+.r:first-child{border-top:0}
+.r span:first-child{color:var(--mut)}
+.r span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+h2{font-size:13px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.06em;margin:26px 4px 10px}
+.ctl{display:flex;gap:10px;align-items:stretch}
+button{font:inherit;font-weight:600;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:13px 16px;cursor:pointer;touch-action:manipulation}
+button.pri{background:var(--acc);color:var(--bg);border-color:var(--acc);flex:1}
+button:disabled{opacity:.4;cursor:default}
+.sec{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}
+.sec button{border:0;border-radius:0;padding:13px 14px;font-weight:500}
+.sec b{min-width:42px;text-align:center;font-variant-numeric:tabular-nums}
+.sw{display:flex;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-top:10px}
+.tg{position:relative;width:50px;height:30px;border-radius:15px;background:var(--line);border:0;padding:0;transition:background .2s}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+.tg[aria-checked=true]{background:var(--ok)}
+.tg[aria-checked=true]::after{transform:translateX(20px)}
+.note{font-size:13px;color:var(--mut);margin:10px 4px 0;min-height:18px}
+.note.err{color:var(--bad)}
+.key{margin-top:30px;font-size:13px;color:var(--mut);text-align:center}
+.key a{color:var(--mut)}
+dialog{border:0;border-radius:18px;padding:22px;width:min(92vw,380px);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+dialog p{font-size:14px;color:var(--mut);margin:8px 0 14px}
+input{font:inherit;width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.dl{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
+@media (max-width:380px){.m .v{font-size:28px}}
+</style>
+</head>
+<body>
+<main>
+ <header>
+  <h1>Умный горшок</h1>
+  <div class="st"><i class="dot" id="dot"></i><span id="st">Подключение…</span></div>
+ </header>
+
+ <div class="grid">
+  <div class="m" id="mSoil"><div class="l">Почва</div><div class="v" id="soil">—</div></div>
+  <div class="m"><div class="l">Воздух</div><div class="v" id="temp">—</div></div>
+  <div class="m"><div class="l">Влажность</div><div class="v" id="hum">—</div></div>
+ </div>
+
+ <div class="rows">
+  <div class="r"><span>Настроение</span><span id="mood">—</span></div>
+  <div class="r"><span>Последний полив</span><span id="last">—</span></div>
+  <div class="r" id="rowBat" hidden><span>Аккумулятор</span><span id="bat">—</span></div>
+  <div class="r"><span>Обновлено</span><span id="ago">—</span></div>
+ </div>
+
+ <h2>Полив</h2>
+ <div class="ctl">
+  <button class="pri" id="water" disabled>Полить</button>
+  <div class="sec"><button id="minus" aria-label="Меньше">−</button><b id="sec">4 с</b><button id="plus" aria-label="Больше">+</button></div>
+ </div>
+ <div class="sw"><span>Автополив</span><button class="tg" id="auto" role="switch" aria-checked="false" aria-label="Автополив" disabled></button></div>
+ <p class="note" id="note"></p>
+
+ <p class="key"><a href="#" id="keyLink">Ключ управления</a></p>
+</main>
+
+<dialog id="dlg">
+ <form method="dialog">
+  <b>Ключ управления</b>
+  <p>Команды подписываются ключом DEVICE_TOKEN из secrets.h. Ключ хранится только в этом браузере.</p>
+  <input id="keyIn" autocomplete="off" spellcheck="false" placeholder="DEVICE_TOKEN">
+  <div class="dl"><button value="cancel">Отмена</button><button class="pri" value="ok" style="flex:0">Сохранить</button></div>
+ </form>
+</dialog>
+
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="config.js"></script>
+<script>
+const C = window.POT_CONFIG;
+const T = s => C.topic + "/" + s;
+const $ = id => document.getElementById(id);
+const MOODS = {HAPPY:"Всё хорошо",LOVE:"Доволен поливом",NEUTRAL:"Скоро полив",THIRSTY:"Хочет пить",DRINKING:"Пьёт",
+  TOO_WET:"Слишком мокро",HOT:"Жарко",COLD:"Холодно",DRY_AIR:"Сухой воздух",ERROR:"Ошибка датчика",HELLO:"Привет",
+  DARK:"Темно",TOO_BRIGHT:"Слишком ярко",TANK_EMPTY:"Нет воды",SLEEP:"Спит"};
+
+let st = {}, sensor = {}, online = null, connected = false, lastMsg = 0, sec = 4, pending = null;
+
+function val(v, unit, digits = 0) {
+  return v == null ? "—" : `${Number(v).toFixed(digits)}<small>${unit}</small>`;
+}
+function agoText(s) {
+  if (s == null) return "ещё не было";
+  if (s < 60) return "только что";
+  const m = Math.round(s / 60);
+  return m < 60 ? `${m} мин назад` : `${Math.floor(m / 60)} ч ${m % 60} мин назад`;
+}
+function render() {
+  const live = connected && online === true;
+  $("dot").className = "dot " + (live ? "ok" : connected && online === false ? "bad" : "");
+  $("st").textContent = !connected ? "Нет связи с брокером" : online === false ? "Горшок не в сети" : online ? "В сети" : "Ожидание данных…";
+
+  $("soil").innerHTML = val(sensor.soil, "%");
+  $("temp").innerHTML = val(sensor.temperature, "°", 1);
+  $("hum").innerHTML = val(sensor.humidity, "%");
+  $("mSoil").classList.toggle("low", sensor.soil != null && st.threshold != null && sensor.soil < st.threshold);
+  $("rowBat").hidden = sensor.battery == null;
+  $("bat").textContent = sensor.battery == null ? "—" : sensor.battery + " %";
+
+  $("mood").textContent = st.mood ? (MOODS[st.mood] || st.mood) : "—";
+  $("last").textContent = st.pumping ? "идёт сейчас" : st.waterCount == null ? "—" : agoText(st.lastWateredS);
+  $("ago").textContent = lastMsg ? agoText((Date.now() - lastMsg) / 1000) : "—";
+
+  const canPump = live && st.pumpAvailable;
+  $("water").disabled = !canPump;
+  $("water").textContent = st.pumping ? "Остановить" : "Полить";
+  $("auto").disabled = !live;
+  $("auto").setAttribute("aria-checked", st.auto ? "true" : "false");
+  if (!pending) note(live && st.pumpAvailable === false ? "Насос не подключён к горшку" : "");
+}
+function note(t, err) { $("note").textContent = t; $("note").className = "note" + (err ? " err" : ""); }
+
+
+const client = mqtt.connect(C.url, {
+  username: C.user, password: C.pass, clientId: "web-" + Math.random().toString(16).slice(2, 10),
+  reconnectPeriod: 4000, connectTimeout: 10000, clean: true
+});
+client.on("connect", () => { connected = true; client.subscribe(T("#")); render(); });
+client.on("close", () => { connected = false; render(); });
+client.on("message", (topic, buf) => {
+  const s = buf.toString();
+  lastMsg = Date.now();
+  if (topic === T("status")) online = s === "online";
+  else if (topic === T("sensor")) { try { sensor = JSON.parse(s); } catch {} }
+  else if (topic === T("state")) {
+    try { st = JSON.parse(s); } catch {}
+    if (pending) { clearTimeout(pending); pending = null; note("Готово"); setTimeout(() => !pending && render(), 1500); }
+  }
+  render();
+});
+setInterval(render, 10000);
+
+
+const enc = new TextEncoder();
+async function sign(msg) {
+  const key = await crypto.subtle.importKey("raw", enc.encode(localStorage.potKey), {name: "HMAC", hash: "SHA-256"}, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(msg));
+  return [...new Uint8Array(sig)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+async function send(cmd, text) {
+  if (!localStorage.potKey) { if (!(await askKey())) return; }
+  const ts = Date.now();
+  const str = cmd.action === "water" ? `water:${cmd.seconds}:${ts}` : cmd.action === "auto" ? `auto:${cmd.on ? 1 : 0}:${ts}` : `stop:${ts}`;
+  client.publish(T("cmd"), JSON.stringify({...cmd, ts, sig: await sign(str)}), {qos: 1});
+  note(text);
+  clearTimeout(pending);
+  pending = setTimeout(() => { pending = null; note("Горшок не ответил. Проверьте ключ управления.", true); }, 6000);
+}
+function askKey() {
+  return new Promise(res => {
+    $("keyIn").value = localStorage.potKey || "";
+    $("dlg").onclose = () => {
+      const v = $("keyIn").value.trim();
+      if ($("dlg").returnValue === "ok" && v) { localStorage.potKey = v; res(true); } else res(false);
+    };
+    $("dlg").showModal();
+  });
+}
+
+$("water").onclick = () => st.pumping ? send({action: "stop"}, "Останавливаю…") : send({action: "water", seconds: sec}, `Полив ${sec} с…`);
+$("auto").onclick = () => send({action: "auto", on: !st.auto}, st.auto ? "Выключаю автополив…" : "Включаю автополив…");
+$("minus").onclick = () => { sec = Math.max(1, sec - 1); $("sec").textContent = sec + " с"; };
+$("plus").onclick = () => { sec = Math.min(C.maxSeconds || 20, sec + 1); $("sec").textContent = sec + " с"; };
+$("keyLink").onclick = e => { e.preventDefault(); askKey(); };
+render();
+</script>
+</body>
+</html>

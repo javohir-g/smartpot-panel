@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Умный горшок — настройка Wi-Fi</title>
+<style>
+  :root { --bg: #0b0f0b; --card: #121812; --line: #1f2a1f; --text: #e3eadf; --muted: #8b9a86;
+          --led: #5fb83a; --warn: #e0a33a; --bad: #e5654f; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); }
+  main { max-width: 460px; margin: 0 auto; padding: 20px 16px 32px; display: grid; gap: 14px; }
+  h1 { font-size: 22px; margin: 4px 0 0; }
+  p { margin: 0; line-height: 1.45; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 12px; }
+  .nets { display: grid; gap: 6px; }
+  .net { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border: 1px solid #2c3d2c; border-radius: 10px;
+         background: #0e140e; cursor: pointer; text-align: left; width: 100%; color: var(--text); font: inherit; }
+  .net.sel { border-color: var(--led); }
+  .net .ssid { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bars { display: inline-flex; gap: 2px; align-items: flex-end; height: 14px; }
+  .bars i { width: 3px; background: #2c3d2c; border-radius: 1px; }
+  .bars i.on { background: var(--led); }
+  label { font-size: 14px; color: var(--muted); display: grid; gap: 6px; }
+  input { font: inherit; color: var(--text); background: #0e140e; border: 1px solid #2c3d2c; border-radius: 10px; padding: 11px 12px; width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  button.primary, a.primary { font: inherit; font-weight: 600; background: var(--led); color: #0b140a; border: 0; border-radius: 10px;
+         padding: 12px 16px; cursor: pointer; text-align: center; text-decoration: none; display: block; }
+  button.link { font: inherit; background: none; border: 0; color: var(--led); cursor: pointer; padding: 0; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .err { color: var(--bad); font-size: 14px; }
+  .big { font-size: 20px; font-weight: 700; word-break: break-all; }
+  .spinner { width: 22px; height: 22px; border-radius: 50%; border: 3px solid #2c3d2c; border-top-color: var(--led); animation: s 1s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Подключим горшок к Wi-Fi</h1>
+  <p class="muted">Выберите домашнюю сеть и введите пароль. Горшок запомнит её и дальше будет подключаться сам.</p>
+
+  <section class="card" id="formCard">
+    <div class="row" style="justify-content:space-between">
+      <strong>Сети рядом</strong>
+      <button class="link" id="rescan" type="button">Обновить</button>
+    </div>
+    <div class="nets" id="nets"><div class="row muted"><div class="spinner"></div>Ищу сети…</div></div>
+    <form id="form" class="card" style="padding:0;border:0;background:none">
+      <label>Сеть<input id="ssid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Имя сети" required></label>
+      <label>Пароль<input id="pass" type="password" autocomplete="off" placeholder="Пароль от Wi-Fi"></label>
+      <label class="row" style="color:var(--muted)"><input type="checkbox" id="show" style="width:auto"> показать пароль</label>
+      <p class="err" id="err" hidden></p>
+      <button class="primary" type="submit" id="go">Подключить</button>
+    </form>
+  </section>
+
+  <section class="card" id="waitCard" hidden>
+    <div class="row"><div class="spinner"></div><strong>Подключаюсь к «<span id="waitSsid"></span>»…</strong></div>
+    <p class="muted">Это до 20 секунд. Телефон может на миг отключиться от сети SmartPot — это нормально.
+      Если страница перестанет отвечать, посмотрите на экран горшка: там будет адрес панели.</p>
+  </section>
+
+  <section class="card" id="doneCard" hidden>
+    <strong style="color:var(--led)">Готово! Горшок в сети «<span id="doneSsid"></span>»</strong>
+    <p>Переключите телефон обратно на домашний Wi-Fi и откройте панель:</p>
+    <p class="big" id="doneIp"></p>
+    <a class="primary" id="doneLink" href="#">Открыть панель</a>
+    <p class="muted">Или <b>http://smartpot.local</b>. Адрес и QR-код к нему показаны на экране горшка;
+      позже их можно вызвать снова, удерживая кнопку BOOT 2 секунды.</p>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let polling = null;
+
+function bars(rssi) {
+  const n = rssi > -55 ? 4 : rssi > -67 ? 3 : rssi > -78 ? 2 : 1;
+  return `<span class="bars" aria-label="сигнал ${n} из 4">${[5, 8, 11, 14].map((h, i) => `<i style="height:${h}px" class="${i < n ? "on" : ""}"></i>`).join("")}</span>`;
+}
+function esc(s) { return s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+async function scan(refresh) {
+  if (refresh) $("nets").innerHTML = `<div class="row muted"><div class="spinner"></div>Ищу сети…</div>`;
+  try {
+    const r = await (await fetch("/api/scan" + (refresh ? "?refresh=1" : ""), { cache: "no-store" })).json();
+    if (r.list.length) {
+      r.list.sort((a, b) => b.rssi - a.rssi);
+      $("nets").innerHTML = r.list.map(n => `<button type="button" class="net" data-ssid="${esc(n.ssid)}" data-open="${n.open}">
+        <span class="ssid">${esc(n.ssid)}</span>${n.open ? '<span class="muted">открытая</span>' : "🔒"}${bars(n.rssi)}</button>`).join("");
+    } else if (!r.busy) $("nets").innerHTML = `<p class="muted">Сетей не нашлось. Введите имя сети вручную.</p>`;
+    if (r.busy) setTimeout(() => scan(false), 1500);
+  } catch (e) { setTimeout(() => scan(false), 2000); }
+}
+$("nets").addEventListener("click", e => {
+  const b = e.target.closest(".net"); if (!b) return;
+  document.querySelectorAll(".net").forEach(x => x.classList.toggle("sel", x === b));
+  $("ssid").value = b.dataset.ssid;
+  if (b.dataset.open === "true") $("pass").value = ""; else $("pass").focus();
+});
+$("rescan").onclick = () => scan(true);
+$("show").onchange = e => $("pass").type = e.target.checked ? "text" : "password";
+
+function show(which) { ["formCard", "waitCard", "doneCard"].forEach(id => $(id).hidden = id !== which); }
+
+$("form").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("err").hidden = true; $("go").disabled = true;
+  try {
+    const r = await (await fetch("/api/wifi", { method: "POST", body: new URLSearchParams({ ssid: $("ssid").value, pass: $("pass").value }) })).json();
+    if (!r.ok) throw new Error(r.error);
+    $("waitSsid").textContent = $("ssid").value; show("waitCard");
+    clearInterval(polling); polling = setInterval(check, 1500);
+  } catch (err) { $("err").textContent = "Не получилось: " + err.message; $("err").hidden = false; }
+  $("go").disabled = false;
+});
+
+async function check() {
+  try {
+    const s = await (await fetch("/api/wifi", { cache: "no-store" })).json();
+    if (s.state === "online") {
+      clearInterval(polling);
+      $("doneSsid").textContent = s.ssid; $("doneIp").textContent = "http://" + s.ip;
+      $("doneLink").href = "http://" + s.ip + "/"; show("doneCard");
+    } else if (s.state === "setup" && s.fail) {
+      clearInterval(polling); show("formCard");
+      $("err").textContent = "Не получилось: " + s.fail + "."; $("err").hidden = false;
+    }
+  } catch (e) {}
+}
+
+scan(false);
+</script>
+</body>
+</html>

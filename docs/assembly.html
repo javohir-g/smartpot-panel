@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Пайка умного горшка</title>
+<meta name="claude:search" content="Пошаговая инструкция по сборке и пайке электроники умного горшка на ESP32-C3 Super Mini: экран ST7789, драйвер насоса MX1508, повышающий модуль XL6009E1, датчик почвы и DHT22. Сверху общая схема соединений с цветами проводов, ниже шаги с отметками о выполнении, контрольные напряжения для мультиметра и таблица неисправностей. Похоже на буклет к электронному набору.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+
+
+
+
+
+
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1513);--ink:light-dark(#14201b,#e4ece8);--mut:light-dark(#5a6a63,#9aaba3);--line:light-dark(#dfe6e2,#26322d);--card:light-dark(#f4f8f6,#16201c);--pcb:#0e4a37;--pcb2:#0a3a2b;--silk:#f2f7f4;--cu:#d98a3d;--warn:light-dark(#b3261e,#ff8a80);--ok:light-dark(#1d7a4f,#6fd3a0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Golos Text",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--pcb);color:var(--silk)}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance}
+h2{font-size:26px;line-height:1.15;letter-spacing:-.01em;margin:0 0 6px}
+h3{font-size:17px;margin:18px 0 6px}
+p{margin:0 0 10px}
+.lead{max-width:62ch;color:#cfe3d9;margin-bottom:18px}
+.head{display:flex;flex-wrap:wrap;gap:18px 40px;align-items:end;justify-content:space-between;margin-bottom:18px}
+.prog{min-width:240px;flex:0 1 320px}
+.prog b{font-size:28px}
+.meter{height:10px;background:var(--pcb2);border-radius:5px;overflow:hidden;margin-top:6px}
+.meter i{display:block;height:100%;width:0;background:var(--cu);transition:width .3s}
+.board{background:var(--pcb2);border-radius:14px;padding:14px;outline:1px solid #2c6b54}
+.scroll{overflow-x:auto}
+.dia{display:block;width:100%;min-width:780px;height:auto;color:var(--silk)}
+.dia text{font:13px "Golos Text",sans-serif;fill:var(--silk)}
+.dia .pin{font:12px "JetBrains Mono",monospace}
+.dia .wl{font-size:12px;paint-order:stroke;stroke:var(--pcb2);stroke-width:5px}
+.dia .mod{fill:#125a43;stroke:#e9f2ee;stroke-width:1.4}
+.dia .w{fill:none;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px;font-size:14px;color:#cfe3d9}
+.legend span{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.legend i{width:22px;height:5px;border-radius:3px;display:inline-block}
+.cap{font-size:14px;color:#cfe3d9;margin-top:10px}
+nav.steps{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav.steps .scroll{display:flex;gap:4px;padding:8px max(5vw,16px);max-width:1240px;margin:0 auto}
+nav.steps a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:8px 11px;border-radius:8px;white-space:nowrap}
+nav.steps a.done{color:var(--ok)}
+nav.steps a:hover{background:var(--card)}
+.step{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,360px);gap:18px 36px;padding-block:28px;border-top:1px solid var(--line)}
+.step:first-child{border-top:0}
+.step.solo{grid-template-columns:minmax(0,1fr)}
+.num{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--pcb);color:var(--silk);font-weight:700;margin-right:10px;vertical-align:3px}
+.step.isdone .num{background:var(--cu)}
+.meta{color:var(--mut);font-size:14px;margin-bottom:10px}
+ul.chk{list-style:none;padding:0;margin:8px 0}
+ul.chk li{margin:0}
+ul.chk label{display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;padding:8px 6px;border-radius:8px;cursor:pointer}
+ul.chk label:hover{background:var(--card)}
+ul.chk input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--pcb)}
+ul.chk input:checked+span{color:var(--mut);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--mut) 60%,transparent)}
+.check{background:var(--card);border-left:4px solid var(--ok);border-radius:8px;padding:10px 14px;margin-top:10px}
+.danger{background:var(--card);border-left:4px solid var(--warn);border-radius:8px;padding:10px 14px;margin-top:10px}
+.check b,.danger b{display:block}
+code,.mono{font-family:"JetBrains Mono",monospace;font-size:14px;overflow-wrap:anywhere}
+.pic{background:var(--pcb);border-radius:12px;padding:12px;align-self:start;position:sticky;top:64px}
+.pic svg{display:block;width:100%;height:auto}
+.pic svg text{font:12px "JetBrains Mono",monospace;fill:var(--silk)}
+.pic p{color:#cfe3d9;font-size:14px;margin:8px 2px 0}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin-top:12px}
+.rules div{background:var(--card);border-radius:10px;padding:12px 14px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mut);font-size:14px}
+td.v{white-space:nowrap;font-weight:600}
+.foot{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;color:var(--mut);font-size:14px}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--cu);outline-offset:2px}
+@media(max-width:900px){.step{grid-template-columns:minmax(0,1fr)}.pic{position:static;max-width:420px}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0}.stack td::before{content:attr(data-l);color:var(--mut)}}
+@media(prefers-reduced-motion:reduce){.meter i{transition:none}}
+</style>
+</head>
+<body>
+<header class="top band">
+ <div class="wrap">
+  <div class="head">
+   <div>
+    <h1>Сборка и пайка умного горшка</h1>
+    <p class="lead">ESP32-C3 Super Mini, экран ST7789, насос через MX1508, питание 5 В от USB или от 18650 через XL6009E1. Собирайте по шагам и после каждого проверяйте: если что-то не так, ошибка будет в последнем шаге.</p>
+   </div>
+   <div class="prog" aria-live="polite">
+    <div><b id="pn">0</b> из <span id="pt">0</span> пунктов</div>
+    <div class="meter"><i id="pm"></i></div>
+   </div>
+  </div>
+  <div class="board">
+   <div class="scroll">
+    <svg class="dia" viewBox="0 0 1100 600" role="img" aria-label="Общая схема: линия 5 В от USB или от XL6009 питает MX1508 и плату, плата управляет насосом через IN1 и питает 3.3 В экран и датчики">
+     <defs>
+      <g id="gnd"><path d="M0 0v10M-10 10h20M-6 15h12M-2 20h4" stroke="#e9f2ee" stroke-width="1.6" fill="none"/></g>
+      <path id="res" d="M0 0h8l4-7 7 14 7-14 7 14 7-14 7 14 4-7h9" fill="none" stroke="#e9f2ee" stroke-width="1.8"/>
+     </defs>
+     
+     <path class="w" stroke="#9b6a3c" stroke-dasharray="7 6" d="M130 106V180"/>
+     <path class="w" stroke="#ffa23a" d="M130 256V330"/>
+     <path class="w" stroke="#ffa23a" d="M230 350H520"/>
+     <path class="w" stroke="#4f9dff" d="M520 400H230"/>
+     <path class="w" stroke="#c77dff" d="M130 450V500"/>
+     <path class="w" stroke="#9b6a3c" stroke-dasharray="7 6" d="M230 68H300"/>
+     <path class="w" stroke="#47d16c" stroke-dasharray="7 6" d="M360 68H440V90H520"/>
+     <path class="w" stroke="#ffd23f" d="M700 90H860M820 90V430H860M820 300H860"/>
+     <path class="w" stroke="#47d16c" d="M700 160H860"/>
+     <path class="w" stroke="#47d16c" d="M700 340H860"/>
+     <path class="w" stroke="#47d16c" d="M700 470H860"/>
+     <circle cx="820" cy="90" r="5" fill="#ffd23f"/><circle cx="820" cy="300" r="5" fill="#ffd23f"/>
+     <circle cx="330" cy="400" r="5" fill="#4f9dff"/><circle cx="380" cy="68" r="5" fill="#47d16c"/>
+     
+     <use href="#res" transform="translate(330 400) rotate(90)"/><use href="#gnd" x="330" y="460"/>
+     <use href="#res" x="300" y="68"/>
+     <use href="#res" transform="translate(380 68) rotate(90)"/><use href="#gnd" x="380" y="128"/>
+     
+     <rect class="mod" x="30" y="30" width="200" height="76" rx="8"/>
+     <text x="44" y="58" font-weight="700">Источник</text><text x="44" y="80">USB 5 В или 18650 + TP4056</text>
+     <rect class="mod" x="30" y="180" width="200" height="76" rx="8"/>
+     <text x="44" y="208" font-weight="700">XL6009E1 (вар. Б)</text><text x="44" y="230">выход 5.1 В</text>
+     <rect class="mod" x="30" y="330" width="200" height="120" rx="8"/>
+     <text x="44" y="358" font-weight="700">MX1508</text><text x="44" y="380">питание «+» от 5 В</text><text x="44" y="400">IN2 → GND</text><text x="44" y="420">конденсатор 470 мкФ</text>
+     <text class="pin" x="222" y="346" text-anchor="end">+</text><text class="pin" x="222" y="396" text-anchor="end">IN1</text>
+     <rect class="mod" x="30" y="500" width="200" height="64" rx="8"/>
+     <text x="44" y="528" font-weight="700">Насос</text><text x="44" y="550">на MOTOR-A</text>
+     <rect class="mod" x="520" y="40" width="180" height="460" rx="10"/>
+     <rect x="580" y="28" width="60" height="22" rx="6" fill="#9fb3aa"/>
+     <text x="610" y="210" text-anchor="middle" font-weight="700">ESP32-C3</text><text x="610" y="232" text-anchor="middle">Super Mini</text>
+     <text class="pin" x="530" y="94">0</text><text class="pin" x="530" y="354">5V</text><text class="pin" x="530" y="404">20</text><text class="pin" x="530" y="464">G</text>
+     <text class="pin" x="690" y="94" text-anchor="end">3.3</text><text class="pin" x="690" y="164" text-anchor="end">4 5 6 7 10 3</text><text class="pin" x="690" y="344" text-anchor="end">1</text><text class="pin" x="690" y="474" text-anchor="end">2</text>
+     <path d="M520 460H496" stroke="#e9f2ee" stroke-width="1.6"/><use href="#gnd" transform="translate(496 460) rotate(90)"/>
+     <rect class="mod" x="860" y="30" width="210" height="170" rx="8"/>
+     <rect x="900" y="60" width="130" height="110" rx="4" fill="#06120d" stroke="#5c8a77"/>
+     <text x="965" y="110" text-anchor="middle">экран ST7789</text><text x="965" y="132" text-anchor="middle">170 × 320</text>
+     <rect class="mod" x="860" y="270" width="210" height="90" rx="8"/>
+     <text x="874" y="296" font-weight="700">Датчик почвы</text><text class="pin" x="874" y="318">VCC · AOUT</text><text x="874" y="346">ёмкостный v1.2</text>
+     <rect class="mod" x="860" y="400" width="210" height="100" rx="8"/>
+     <text x="874" y="426" font-weight="700">DHT22</text><text class="pin" x="874" y="474">VCC · DATA</text>
+     
+     <text class="wl" x="140" y="148">вход</text>
+     <text class="wl" x="140" y="298">5 В</text>
+     <text class="wl" x="370" y="342" text-anchor="middle">та же линия 5 В → пин 5V</text>
+     <text class="wl" x="440" y="420" text-anchor="middle">ШИМ</text>
+     <text class="wl" x="352" y="440">10 кОм</text>
+     <text class="wl" x="140" y="482">мотор</text>
+     <text class="wl" x="440" y="30" text-anchor="middle">делитель 100к + 100к</text>
+     <text class="wl" x="470" y="112" text-anchor="middle">заряд</text>
+     <text class="wl" x="760" y="82" text-anchor="middle">3.3 В</text>
+     <text class="wl" x="780" y="152" text-anchor="middle">6 проводов</text>
+     <text class="wl" x="760" y="332" text-anchor="middle">AOUT</text>
+     <text class="wl" x="760" y="462" text-anchor="middle">DATA</text>
+     <text x="30" y="590" fill="#cfe3d9">Вариант А: USB 5 В сразу на «+»/«−» MX1508, XL6009 не нужен. Все GND соединены между собой.</text>
+    </svg>
+   </div>
+   <div class="legend">
+    <span><i style="background:#9b6a3c"></i>аккумулятор → XL6009</span>
+    <span><i style="background:#ffa23a"></i>5 В</span>
+    <span><i style="background:#ffd23f"></i>3.3 В</span>
+    <span><i style="background:#4f9dff"></i>IN1 (ШИМ)</span>
+    <span><i style="background:#47d16c"></i>сигналы</span>
+    <span><i style="background:#c77dff"></i>насос</span>
+    <span><i style="background:#1b1b1b;outline:1px solid #9fb3aa"></i>GND</span>
+   </div>
+   <p class="cap">Пунктир — только для варианта с аккумулятором. Цвета — рекомендация: если брать провода тех же цветов, при проверке сразу видно, что куда идёт.</p>
+  </div>
+ </div>
+</header>
+
+<nav class="steps" aria-label="Шаги"><div class="scroll" id="nav"></div></nav>
+
+<main class="band"><div class="wrap" id="steps"></div>
+
+<div class="wrap" style="margin-top:28px">
+ <h2 id="volts">Контрольные напряжения</h2>
+ <p class="meta">Мультиметр в режиме постоянного напряжения (V⎓), чёрный щуп на GND.</p>
+ <table class="stack">
+  <thead><tr><th>Где мерить</th><th>Норма</th><th>Если не так</th></tr></thead>
+  <tbody id="vt"></tbody>
+ </table>
+
+ <h2 style="margin-top:32px" id="fix">Если что-то не так</h2>
+ <table class="stack">
+  <thead><tr><th>Симптом</th><th>Что проверить</th></tr></thead>
+  <tbody id="ft"></tbody>
+ </table>
+
+ <div class="foot" style="margin-top:28px">
+  <span>Отметки сохраняются в этом браузере.</span>
+  <button id="reset" type="button">Сбросить отметки</button>
+ </div>
+</div>
+</main>
+
+<script>
+{
+const PIN = `<svg viewBox="0 0 300 330" role="img" aria-label="Распиновка Super Mini, вид со стороны чипа, USB-C сверху">
+<rect x="70" y="30" width="160" height="290" rx="10" fill="#125a43" stroke="#e9f2ee"/><rect x="120" y="16" width="60" height="26" rx="6" fill="#9fb3aa"/>
+${["5","6","7","8","9","10","20","21"].map((p,i)=>`<circle cx="86" cy="${70+i*32}" r="7" fill="${{"5":"#47d16c","6":"#47d16c","7":"#47d16c","10":"#47d16c","20":"#4f9dff","8":"#666","9":"#666","21":"#8bc34a"}[p]}"/><text x="102" y="${74+i*32}">${p}</text><text x="62" y="${74+i*32}" text-anchor="end">${{"5":"DC","6":"SDA","7":"CS","8":"LED","9":"BOOT","10":"RES","20":"IN1","21":"TTP223"}[p]}</text>`).join("")}
+${["5V","G","3.3","4","3","2","1","0"].map((p,i)=>`<circle cx="214" cy="${70+i*32}" r="7" fill="${{"5V":"#ffa23a","G":"#1b1b1b","3.3":"#ffd23f","4":"#47d16c","3":"#47d16c","2":"#47d16c","1":"#47d16c","0":"#47d16c"}[p]}" stroke="#e9f2ee"/><text x="198" y="${74+i*32}" text-anchor="end">${p}</text><text x="238" y="${74+i*32}">${{"5V":"+5V","G":"GND","3.3":"VCC","4":"SCL","3":"BLK","2":"DHT","1":"почва","0":"акк."}[p]}</text>`).join("")}
+</svg><p>Вид со стороны чипа. Серые пины не трогаем: 8 — светодиод платы, 9 — кнопка BOOT. На 21 — сенсорная кнопка через резистор 1 кОм.</p>`;
+
+const MX = `<svg viewBox="0 0 300 220" role="img" aria-label="Модуль MX1508 сверху: слева питание плюс и минус, сверху входы IN1 IN2 IN3 IN4, справа выходы MOTOR-A и MOTOR-B">
+<rect x="40" y="30" width="220" height="150" rx="8" fill="#7a1f8c" stroke="#e9f2ee"/>
+<rect x="120" y="80" width="60" height="50" rx="4" fill="#1b1b1b"/><text x="150" y="110" text-anchor="middle" style="font-size:12px">MX1508</text>
+${["IN1","IN2","IN3","IN4"].map((p,i)=>`<circle cx="${100+i*34}" cy="46" r="6" fill="#d9a441"/><text x="${100+i*34}" y="22" text-anchor="middle" style="font-size:11px">${p}</text>`).join("")}
+<circle cx="56" cy="90" r="6" fill="#d9a441"/><text x="34" y="94" text-anchor="end">+</text><circle cx="56" cy="130" r="6" fill="#d9a441"/><text x="34" y="134" text-anchor="end">−</text>
+<circle cx="244" cy="80" r="6" fill="#d9a441"/><circle cx="244" cy="104" r="6" fill="#d9a441"/><text x="238" y="72" text-anchor="end" style="font-size:11px">MOTOR-A</text>
+<circle cx="244" cy="140" r="6" fill="#d9a441"/><circle cx="244" cy="164" r="6" fill="#d9a441"/><text x="238" y="160" text-anchor="end" style="font-size:11px">MOTOR-B</text>
+<text x="150" y="208" text-anchor="middle" style="font-size:11px">питание 2–10 В, до 1.5 А на канал</text>
+</svg><p>Расположение площадок у разных продавцов разное — паяйте по подписям на своей плате. Канал B (IN3, IN4, MOTOR-B) не используется.</p>`;
+
+const XL = `<svg viewBox="0 0 300 170" role="img" aria-label="XL6009: слева IN плюс и минус, справа OUT плюс и минус, синий подстроечный резистор">
+<rect x="20" y="20" width="260" height="120" rx="8" fill="#125a43" stroke="#e9f2ee"/>
+<circle cx="44" cy="44" r="9" fill="#d98a3d"/><text x="62" y="48">IN+</text><circle cx="44" cy="116" r="9" fill="#d98a3d"/><text x="62" y="120">IN−</text>
+<circle cx="256" cy="44" r="9" fill="#d98a3d"/><text x="238" y="48" text-anchor="end">OUT+</text><circle cx="256" cy="116" r="9" fill="#d98a3d"/><text x="238" y="120" text-anchor="end">OUT−</text>
+<rect x="120" y="58" width="44" height="44" rx="4" fill="#2f6fd6"/><circle cx="142" cy="80" r="8" fill="#e9f2ee"/><path d="M136 80h12" stroke="#2f6fd6" stroke-width="3"/>
+<text x="150" y="160" text-anchor="middle">крутить — много оборотов</text></svg>
+<p>Только вариант Б. Выход ставим на 5.1 В без нагрузки, по мультиметру. Только потом подключаем MX1508 и плату.</p>`;
+
+const STEPS = [
+ {id:"tools", t:"Инструменты и правила пайки", m:"Подготовка · 10 мин", solo:true,
+  items:["Паяльник 40–60 Вт с регулировкой температуры и подставка","Припой 0.8–1 мм с флюсом внутри (ПОС-61 или Sn63/Pb37)","Флюс (гелевый безотмывочный или ЛТИ-120) и спирт с кисточкой для отмывки","Оплётка или оловоотсос — убирать лишний припой","Мультиметр","Бокорезы, стриппер, пинцет, «третья рука»","Провод 24–26 AWG для сигналов и 20–22 AWG для 5 В, GND и насоса","Термоусадка 2–5 мм, макетная плата, штыревые разъёмы и гнёзда"],
+  after:`<div class="rules">
+   <div><b>Температура</b><br>320–350 °C для свинцового припоя, 350–380 °C для бессвинцового. Если припой не растекается за 2 с — жало грязное, а не холодное.</div>
+   <div><b>Порядок движения</b><br>Жалом греем сразу и площадку, и вывод 1–2 с → подаём припой в место контакта → убираем припой → убираем жало. Всего 3–4 с.</div>
+   <div><b>Как выглядит хорошая пайка</b><br>Гладкий блестящий конус, припой обтекает вывод. Шарик или матовая «губка» — холодная пайка, прогреть заново с флюсом.</div>
+   <div><b>Провода</b><br>Зачистить 3–4 мм, скрутить жилы, залудить. Термоусадку надеть до пайки — после уже не наденется.</div>
+   <div><b>После каждого модуля</b><br>Отмыть флюс, осмотреть с лупой на «сопли» между пинами, прозвонить питание на замыкание.</div>
+   <div><b>Безопасность</b><br>Паяльник только в подставке, пайка у открытого окна, руки мыть после свинцового припоя.</div></div>`},
+ {id:"mcu", t:"Плата ESP32-C3 и разъёмы", m:"Пайка · 15 мин", pic:PIN,
+  items:["Вставить штыри длинной стороной в беспаечную макетку — это кондуктор, держит ровно","Положить плату сверху, чипом вверх","Припаять по одному крайнему пину с каждой стороны, проверить, что плата лежит ровно","Пропаять остальные пины, отмыть флюс","На основной макетке под плату впаять гнёзда: плату можно будет снять для перепрошивки или замены","На макетке провести две шины: GND (чёрный) и 3.3 В (жёлтый) вдоль платы"],
+  check:"Прозвонка: соседние пины не звонятся между собой, 3.3 и G не замкнуты. Плата по USB определяется в компьютере как COM-порт."},
+ {id:"flash", t:"Прошивка", m:"Компьютер · 5 мин", solo:true,
+  items:["В include/config.h поставить HAS_SOIL 1, HAS_DHT 1, HAS_PUMP 1, HAS_TOUCH 1 (и HAS_BATTERY 1 для варианта с аккумулятором)","Подключить плату по USB-C кабелем с передачей данных","Залить прошивку: pio run -e supermini -t upload","Если загрузка не стартует: зажать BOOT, нажать RST, отпустить BOOT, повторить"],
+  danger:"Прошиваем сейчас, пока плата питается только от USB. Позже, когда она будет питаться от линии 5 В, перед перепрошивкой сначала отключайте провод 5 В от пина 5V платы."},
+ {id:"screen", t:"Экран", m:"Провода · 15 мин",
+  items:["VCC → 3.3 (жёлтый), GND → G (чёрный). Не на 5V!","SCL → 4, SDA → 6, RES → 10, DC → 5, CS → 7, BLK → 3 (зелёные)","Провода экрана — не длиннее 15 см, иначе возможны помехи"],
+  check:"Плата по USB: на экране лицо или QR-код точки доступа SmartPot. Белый или чёрный экран — проверить VCC/GND, CS и DC."},
+ {id:"xl", t:"Питание 5 В", m:"Пайка и настройка · 15 мин", pic:XL,
+  items:["Вариант А (USB 5 В / 2 А): к модулю-разъёму USB-C или обрезанному кабелю припаять два провода 20–22 AWG — «+» (оранжевый) и «−» (чёрный). XL6009 не нужен","Вариант Б: аккумулятор → B+ / B− TP4056 (строго по полярности!), OUT+ TP4056 → выключатель → IN+ XL6009, OUT− → IN−","Вариант Б: к OUT+ / OUT− XL6009 припаять провода 20–22 AWG, подать питание, выход ни к чему не подключать","Вариант Б: крутить подстроечный резистор до 5.1 В на выходе по мультиметру"],
+  check:"Вариант А: 4.9–5.2 В на проводах. Вариант Б: 5.0–5.2 В на OUT+ / OUT− без нагрузки.",
+  danger:"С завода XL6009 может выдавать до 35 В. Ничего не подключайте к выходу, пока он не настроен."},
+ {id:"l298", t:"Драйвер насоса MX1508", m:"Пайка · 15 мин", pic:MX,
+  items:["«+» MX1508 ← провод 5 В от источника, «−» ← провод GND","Конденсатор 470–1000 мкФ прямо на «+» и «−» MX1508: полоска на корпусе (минус) — к «−»","IN2 соединить с «−» коротким проводом","IN3, IN4, MOTOR-B не подключать","От «+» MX1508 — провод 20–22 AWG (оранжевый) к пину 5V платы, от «−» — провод (чёрный) к шине GND макетки. Пока не подключать к плате"],
+  check:"Включить питание: на «+» / «−» MX1508 4.9–5.2 В, модуль не греется, насос молчит.",
+  danger:"MX1508 держит не больше 10 В. Не подавайте на него выход XL6009, пока тот не выставлен на 5.1 В."},
+ {id:"ena", t:"Управление насосом: GPIO20 → IN1", m:"Пайка на макетке · 10 мин", solo:true,
+  items:["На макетке рядом с платой: резистор 10 кОм между линией GPIO20 и шиной GND","Провод (синий) от GPIO20 к IN1 MX1508"],
+  check:"Плата снята с гнёзд: между GPIO20 и GND примерно 10 кОм.",
+  danger:"Без резистора 10 кОм насос может включаться при каждой загрузке платы, пока GPIO20 ни к чему не подключён."},
+ {id:"pump", t:"Насос", m:"Пайка · 10 мин", solo:true,
+  items:["Надеть термоусадку на оба провода","Быстро, за 2–3 с, припаять провода к лепесткам мотора — лепестки хрупкие, не перегибать","Усадить термоусадку, провода закрепить каплей термоклея, чтобы не тянуть лепестки","Провода насоса (фиолетовые) → MOTOR-A MX1508","Трубку надеть на штуцер, конец в горшке закрепить выше уровня воды в баке"],
+  check:"Проверим при первом включении. Если вода не идёт, а мотор крутится — поменять местами провода на MOTOR-A."},
+ {id:"sensors", t:"Датчики", m:"Провода · 15 мин", solo:true,
+  items:["Датчик почвы: VCC → 3.3, GND → G, AOUT → 1. Не питать от 5V","DHT22: + → 3.3, − → G, OUT → 2","Голый DHT22 с 4 ножками: резистор 10 кОм между DATA и 3.3, третья ножка не подключается","Датчик почвы втыкать не глубже линии на плате; DHT22 вынести в сторону от горшка","Сенсорная кнопка TTP223: VCC → 3.3, GND → G, I/O → резистор 1 кОм → 21. Перемычки A/B на модуле не запаивать, в config.h HAS_TOUCH 1"],
+  check:"Плата по USB: в панели плитки почвы, температуры и влажности показывают числа."},
+ {id:"bat", t:"Делитель аккумулятора (только вариант Б)", m:"Пайка на макетке · 10 мин", solo:true,
+  items:["Два резистора 100 кОм последовательно: от OUT+ TP4056 до GND","Средняя точка → GPIO0","Конденсатор 100 нФ между GPIO0 и GND"],
+  check:"На GPIO0 половина напряжения аккумулятора: при 4.0 В на аккумуляторе — 2.0 В."},
+ {id:"power", t:"Первое включение от своего питания", m:"Проверка · 10 мин", solo:true,
+  items:["USB от платы отключить","Прозвонить на замыкание: 5 В–GND, 3.3 В–GND (сопротивление не должно быть около нуля)","Подключить провод (оранжевый) от «+» MX1508 к пину 5V платы","Включить питание: насос не должен дёрнуться, экран загорается","Мультиметром проверить пин 3.3 платы"],
+  check:"На пине 3.3 — 3.25–3.35 В. Насос молчит, пока его не включат из панели."},
+ {id:"run", t:"Запуск и калибровка", m:"Панель · 10 мин", solo:true,
+  items:["Подключиться к сети SmartPot (пароль smartpot123) или QR-коду с экрана, выбрать свою Wi-Fi","Настройки → датчик почвы насухо на воздухе → «Сейчас сухо»","Датчик в стакан воды до линии → «Сейчас в воде»","Нажать «Полить» на 2–3 с: вода идёт и останавливается","Подобрать PUMP_POWER_PCT в config.h, если поток слабый или сильный (80 % ≈ 3.8 В на насосе)","Включить автополив и задать порог"],
+  check:"Горшок собран. Следите за водой в баке: датчика уровня нет, насухую насос изнашивается."}
+];
+
+const VOLTS = [
+ ["Линия 5 В: «+» / «−» MX1508","4.9–5.2 В","Вариант А — блок питания и провод; вариант Б — подкрутить XL6009"],
+ ["XL6009: OUT+ / OUT− без нагрузки (вариант Б)","5.0–5.2 В","Подкрутить резистор; если не меняется — проверить вход"],
+ ["XL6009: вход (вариант Б)","3.4–4.2 В","Ниже 3.4 В — зарядить аккумулятор"],
+ ["Плата: пин 3.3","3.25–3.35 В","Короткое замыкание на шине 3.3 — отключить датчики по одному"],
+ ["GPIO0 (вариант Б)","половина напряжения аккумулятора","Проверить номиналы, оба по 100 кОм"],
+ ["GPIO20 ↔ GND, плата снята (омметр)","≈ 10 кОм","Резистор не припаян или не та линия"]
+];
+const FIX = [
+ ["Ничего не включается","5 В на «+»/«−» MX1508 и на пине 5V платы; в варианте Б — выход XL6009"],
+ ["Экран белый или чёрный","VCC/GND экрана, CS → 7, DC → 5, BLK → 3"],
+ ["Почва всегда 0 % или 100 %","Калибровку и провод AOUT → 1; питание датчика от 3.3"],
+ ["На лице «ошибка датчика»","DHT22: DATA → 2, подтяжку 10 кОм"],
+ ["Плата не загружается после DHT22","GPIO2 при включении в «0»: нет подтяжки к 3.3"],
+ ["Насос дёргается при включении","Резистор 10 кОм между IN1 и GND"],
+ ["Насос не крутится","IN1 на пин 20, IN2 на «−», насос на MOTOR-A, HAS_PUMP 1"],
+ ["Насос гудит, но не качает","Увеличить PUMP_POWER_PCT"],
+ ["Насос пищит","PUMP_PWM_HZ 20000 в config.h"],
+ ["Плата перезагружается при старте насоса","Конденсатор у «+»/«−» MX1508, блок питания от 2 А, заряд аккумулятора"]
+];
+
+const esc = s => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const KEY = "pott-solder-v1";
+let done = {};
+try { done = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { done = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(done)); } catch (e) {} };
+
+const steps = document.getElementById("steps");
+steps.innerHTML = STEPS.map((s, n) => `
+<section class="step${s.pic ? "" : " solo"}" id="${s.id}">
+ <div>
+  <h2><span class="num">${n}</span>${esc(s.t)}</h2>
+  <div class="meta">${esc(s.m)}</div>
+  <ul class="chk">${s.items.map((it, i) => `<li><label><input type="checkbox" id="c-${s.id}-${i}" data-k="${s.id}-${i}"><span>${esc(it)}</span></label></li>`).join("")}</ul>
+  ${s.after || ""}
+  ${s.check ? `<div class="check"><b>Проверка</b>${esc(s.check)}</div>` : ""}
+  ${s.danger ? `<div class="danger"><b>Внимание</b>${esc(s.danger)}</div>` : ""}
+ </div>
+ ${s.pic ? `<div class="pic">${s.pic}</div>` : ""}
+</section>`).join("");
+
+document.getElementById("nav").innerHTML = STEPS.map((s, n) => `<a href="#${s.id}" id="n-${s.id}">${n}. ${esc(s.t.split(":")[0].split(" (")[0])}</a>`).join("") +
+ `<a href="#volts">Напряжения</a><a href="#fix">Неисправности</a>`;
+
+document.getElementById("vt").innerHTML = VOLTS.map(r => `<tr><td data-l="Где">${esc(r[0])}</td><td class="v" data-l="Норма">${esc(r[1])}</td><td data-l="Иначе">${esc(r[2])}</td></tr>`).join("");
+document.getElementById("ft").innerHTML = FIX.map(r => `<tr><td data-l="Симптом">${esc(r[0])}</td><td data-l="Проверить">${esc(r[1])}</td></tr>`).join("");
+
+const boxes = [...document.querySelectorAll("ul.chk input")];
+function refresh() {
+ let n = 0;
+ boxes.forEach(b => { b.checked = !!done[b.dataset.k]; if (b.checked) n++; });
+ document.getElementById("pn").textContent = n;
+ document.getElementById("pt").textContent = boxes.length;
+ document.getElementById("pm").style.width = (boxes.length ? n * 100 / boxes.length : 0) + "%";
+ STEPS.forEach(s => {
+  const all = boxes.filter(b => b.dataset.k.startsWith(s.id + "-"));
+  const ok = all.length && all.every(b => b.checked);
+  document.getElementById(s.id).classList.toggle("isdone", ok);
+  document.getElementById("n-" + s.id).classList.toggle("done", ok);
+ });
+}
+steps.addEventListener("change", e => { const k = e.target.dataset && e.target.dataset.k; if (!k) return; if (e.target.checked) done[k] = 1; else delete done[k]; save(); refresh(); });
+document.getElementById("reset").addEventListener("click", () => { done = {}; save(); refresh(); });
+refresh();
+}
+</script>
+</body>
+</html>

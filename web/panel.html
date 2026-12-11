@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Умный горшок</title>
+<style>
+  :root {
+    --bg: #0b0f0b; --card: #121812; --line: #1f2a1f; --grid: #1a231a;
+    --text: #e3eadf; --muted: #8b9a86; --led: #5fb83a; --led-dim: #2c4a20; --led-off: #142010;
+    --warn: #e0a33a; --bad: #e5654f; --ok: #5fb83a;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); }
+  main { max-width: 980px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: .2px; }
+  h2 { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; margin: 0 0 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted);
+          border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
+
+  .hero { display: grid; grid-template-columns: minmax(0, 220px) 1fr; gap: 16px; align-items: center; }
+  @media (max-width: 640px) { .hero { grid-template-columns: 1fr; } }
+  #face { width: 100%; max-width: 240px; margin: 0 auto; aspect-ratio: 1 / 1; background: #000; border-radius: 8px; display: block; }
+  .mood-title { font-size: 26px; font-weight: 700; margin: 0 0 4px; }
+  .mood-why { color: var(--muted); margin: 0 0 10px; }
+  .banner { font-size: 13px; color: var(--warn); border: 1px solid #4a3a1a; background: #1c170c;
+            border-radius: 8px; padding: 8px 10px; }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .tile .label { font-size: 13px; color: var(--muted); }
+  .tile .value { font-size: 30px; font-weight: 700; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+  .tile .value small { font-size: 15px; font-weight: 500; color: var(--muted); margin-left: 3px; }
+  .tile .value.na { font-size: 16px; font-weight: 500; color: var(--muted); margin: 12px 0 8px; }
+  .tile .note { font-size: 12px; color: var(--muted); min-height: 16px; }
+  .status { font-size: 12px; display: inline-flex; gap: 5px; align-items: center; }
+  .status.ok { color: var(--ok); } .status.warn { color: var(--warn); } .status.bad { color: var(--bad); }
+
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  button, select, input { font: inherit; color: var(--text); }
+  button { background: #1b261b; border: 1px solid #2c3d2c; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+  button:hover { border-color: var(--led); }
+  button.primary { background: var(--led); color: #0b140a; border-color: var(--led); font-weight: 600; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  input[type=number] { width: 84px; background: #0e140e; border: 1px solid #2c3d2c; border-radius: 8px; padding: 7px 8px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 720px) { .two { grid-template-columns: 1fr; } }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; }
+  .kv span:nth-child(odd) { color: var(--muted); }
+
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
+  .chart { position: relative; }
+  .chart .head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+  .chart .name { font-size: 14px; font-weight: 600; }
+  .chart .cur { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .chart svg { width: 100%; height: 130px; display: block; overflow: visible; }
+  .chart .empty { height: 130px; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
+  .tip { position: absolute; pointer-events: none; background: #050805; border: 1px solid #2c3d2c; border-radius: 6px;
+         padding: 4px 8px; font-size: 12px; white-space: nowrap; transform: translate(-50%, -100%); display: none; }
+
+  .moods { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+  .moods button { font-size: 13px; padding: 7px 8px; text-align: left; }
+  .moods button.cur { border-color: var(--led); color: var(--led); }
+
+  form.settings { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center; font-size: 14px; }
+  form.settings label { color: var(--muted); }
+  .switch { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+
+  .pages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  @media (max-width: 420px) { .pages { grid-template-columns: repeat(2, 1fr); } }
+  .page { display: grid; gap: 6px; }
+  .page button { padding: 10px 6px; }
+  .page button.cur { border-color: var(--led); color: var(--led); }
+  .page label { font-size: 12px; color: var(--muted); display: flex; gap: 5px; align-items: center; justify-content: center; cursor: pointer; }
+  select { background: #0e140e; border: 1px solid #2c3d2c; border-radius: 8px; padding: 7px 8px; }
+  input[type=range] { width: 100%; accent-color: var(--led); }
+  input[type=checkbox] { accent-color: var(--led); }
+  .sim { display: grid; grid-template-columns: auto 1fr 70px; gap: 8px 10px; align-items: center; font-size: 14px; }
+  .sim > label { color: var(--muted); display: flex; gap: 6px; align-items: center; cursor: pointer; white-space: nowrap; }
+  .sim output { text-align: right; font-variant-numeric: tabular-nums; }
+  .sim .sub { grid-column: 1 / -1; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; margin-top: 6px; }
+  .sim.off > :not(.keep) { opacity: .45; }
+  .hint { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
+
+  .wx { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 720px) { .wx { grid-template-columns: 1fr; } }
+  input[type=search] { flex: 1; min-width: 160px; background: #0e140e; border: 1px solid #2c3d2c; border-radius: 8px; padding: 8px 10px; }
+  ul.found { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+  ul.found button { width: 100%; text-align: left; }
+  ul.found small { color: var(--muted); margin-left: 6px; }
+
+  .nets { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; max-height: 260px; overflow: auto; }
+  .nets button { width: 100%; display: flex; justify-content: space-between; gap: 10px; text-align: left; }
+  .nets button.cur { border-color: var(--led); }
+  .nets small { color: var(--muted); white-space: nowrap; }
+  .bars { display: inline-flex; gap: 2px; align-items: flex-end; height: 12px; margin-right: 6px; vertical-align: -1px; }
+  .bars i { width: 3px; background: #2c3d2c; display: block; }
+  .bars i.on { background: var(--led); }
+  input[type=password], input[type=text] { flex: 1; min-width: 160px; background: #0e140e; border: 1px solid #2c3d2c; border-radius: 8px; padding: 8px 10px; }
+  .warnbox { font-size: 13px; color: var(--warn); margin: 10px 0 0; }
+
+  ul.events { list-style: none; margin: 0; padding: 0; font-size: 13px; max-height: 220px; overflow: auto; }
+  ul.events li { display: flex; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+  ul.events time { color: var(--muted); min-width: 90px; font-variant-numeric: tabular-nums; }
+  footer { color: var(--muted); font-size: 12px; text-align: center; padding: 4px 0 16px; }
+  #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #050805; border: 1px solid #2c3d2c;
+           border-radius: 8px; padding: 8px 14px; font-size: 14px; display: none; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Умный горшок</h1>
+    <span class="chip"><span class="dot" id="linkDot"></span><span id="linkText">подключение…</span></span>
+  </header>
+
+  <section class="card hero">
+    <canvas id="face" width="340" height="340" aria-label="Лицо на экране горшка"></canvas>
+    <div>
+      <p class="mood-title" id="moodTitle">—</p>
+      <p class="mood-why" id="moodWhy"></p>
+      <div class="banner" id="demoBanner" hidden>Датчики не подключены: экран показывает эмоции по кругу.
+        Подключите датчики и включите их в <code>config.h</code> (HAS_SOIL, HAS_DHT…).</div>
+    </div>
+  </section>
+
+  <section class="tiles" id="tiles"></section>
+
+  <section class="two">
+    <div class="card">
+      <h2>Полив</h2>
+      <div class="kv" style="margin-bottom:12px">
+        <span>Насос</span><span id="pumpState">—</span>
+        <span>Последний полив</span><span id="pumpLast">—</span>
+        <span>Поливов с включения</span><span id="pumpCount">—</span>
+        <span>Автополив</span><span id="pumpAuto">—</span>
+      </div>
+      <div class="row">
+        <button class="primary" id="btnWater">Полить</button>
+        <input type="number" id="waterSec" min="1" max="20" value="4" aria-label="Секунд полива"> <span style="color:var(--muted)">с</span>
+        <button id="btnStop">Стоп</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Показать эмоцию на экране (30 с)</h2>
+      <div class="moods" id="moods"></div>
+      <h2 style="margin-top:14px">Анимации</h2>
+      <div class="moods" id="gags"></div>
+      <p class="hint">Горшок сам показывает их случайно раз в 15–40 с, когда у него спокойное настроение.</p>
+    </div>
+  </section>
+
+  <section class="two">
+    <div class="card">
+      <h2>Экран горшка</h2>
+      <div class="pages" id="pages"></div>
+      <div class="row" style="font-size:14px">
+        <label for="rot" style="color:var(--muted)">Листать сам</label>
+        <select id="rot">
+          <option value="0">не листать</option><option value="5">каждые 5 с</option><option value="10">каждые 10 с</option>
+          <option value="20">каждые 20 с</option><option value="30">каждые 30 с</option><option value="60">каждую минуту</option>
+        </select>
+      </div>
+      <p class="hint">Нажмите на виджет — он сразу появится на экране. Галочка «листать» — показывать его при перелистывании
+        (кнопкой BOOT и по таймеру). Во время полива на экране всегда виджет полива.
+        Аккумулятор без подключённой батареи при перелистывании пропускается.</p>
+      <p class="hint" id="weatherHint" hidden>Город для погоды не выбран, поэтому при перелистывании погода пропускается.
+        Выберите город ниже или включите имитацию погоды.</p>
+    </div>
+    <div class="card">
+      <h2>Имитация датчиков</h2>
+      <label class="switch" style="margin-bottom:12px"><input type="checkbox" id="simOn"> подставлять эти значения вместо датчиков</label>
+      <div class="sim off" id="simBox">
+        <label><input type="checkbox" id="has_soil" checked> Почва</label><input type="range" id="v_soil" min="0" max="100" step="1"><output id="o_soil"></output>
+        <label><input type="checkbox" id="has_temp" checked> Температура</label><input type="range" id="v_temp" min="-10" max="45" step="0.5"><output id="o_temp"></output>
+        <label><input type="checkbox" id="has_hum" checked> Влажность</label><input type="range" id="v_hum" min="0" max="100" step="1"><output id="o_hum"></output>
+        <label><input type="checkbox" id="has_bat" checked> Аккумулятор</label><input type="range" id="v_bat" min="0" max="100" step="1"><output id="o_bat"></output>
+        <div class="sub keep">Погода</div>
+        <label class="keep"><input type="checkbox" id="wOn"> Имитировать</label>
+        <select id="wc" class="keep">
+          <option value="0">Ясно</option><option value="2">Переменная облачность</option><option value="3">Пасмурно</option>
+          <option value="45">Туман</option><option value="61">Дождь</option><option value="71">Снег</option><option value="95">Гроза</option>
+        </select>
+        <label class="keep" style="justify-content:flex-end"><input type="checkbox" id="wd" checked> день</label>
+        <label class="keep">Температура</label><input type="range" id="wt" class="keep" min="-20" max="45" step="1"><output id="o_wt" class="keep"></output>
+      </div>
+      <p class="hint">Пока имитация включена, насос по-настоящему не включается: «Полить» только показывает полив
+        на экране и поднимает влажность почвы. Без галочки датчик считается не подключённым.
+        После перезагрузки горшка имитация выключается.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Погода и время</h2>
+    <div class="wx">
+      <div>
+        <div class="kv" style="margin-bottom:12px">
+          <span>Город</span><span id="wxCity">—</span>
+          <span>Сейчас</span><span id="wxNow">—</span>
+        </div>
+        <form class="row" id="citySearch">
+          <input type="search" id="cityQ" placeholder="Город, например Ташкент" aria-label="Поиск города" autocomplete="off">
+          <button class="primary" type="submit" id="cityGo">Найти</button>
+          <button type="button" id="cityClear" hidden>Убрать</button>
+        </form>
+        <ul class="found" id="cityFound"></ul>
+      </div>
+      <div>
+        <div class="kv" style="margin-bottom:12px">
+          <span>Время на горшке</span><span id="tzTime">—</span>
+          <span>Часовой пояс</span><span id="tzName">—</span>
+        </div>
+        <div class="row">
+          <select id="tzSel" aria-label="Часовой пояс"></select>
+          <button type="button" id="tzBrowser">Как на этом устройстве</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Wi-Fi</h2>
+    <div class="wx">
+      <div>
+        <div class="kv" style="margin-bottom:12px">
+          <span>Сеть</span><span id="wfSsid">—</span>
+          <span>Сигнал</span><span id="wfSig">—</span>
+          <span>Адрес панели</span><span id="wfIp">—</span>
+        </div>
+        <div class="row">
+          <button type="button" id="wfScan">Найти сети</button>
+          <button type="button" id="forget">Забыть сеть…</button>
+        </div>
+        <p class="warnbox" id="wfFail" hidden></p>
+      </div>
+      <div>
+        <ul class="nets" id="wfList"></ul>
+        <form id="wfForm" hidden style="margin-top:10px">
+          <div class="row">
+            <input type="text" id="wfName" placeholder="Название сети" aria-label="Название сети" autocomplete="off">
+          </div>
+          <div class="row" style="margin-top:8px">
+            <input type="password" id="wfPass" placeholder="Пароль" aria-label="Пароль сети" autocomplete="off">
+            <button class="primary" type="submit">Подключиться</button>
+          </div>
+          <p class="hint">Если сеть другая, у панели будет новый адрес — горшок покажет его на экране
+            (или откройте smartpot.local). Не подключится за 20 с — вернётся к текущей сети.</p>
+        </form>
+        <p class="hint" id="wfHint">Нажмите «Найти сети», чтобы подключить горшок к другой сети.
+          Название скрытой сети можно ввести вручную: <a href="#" id="wfManual" style="color:var(--led)">ввести</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>За сутки</h2>
+    <div class="charts" id="charts"></div>
+  </section>
+
+  <section class="two">
+    <div class="card">
+      <h2>Настройки</h2>
+      <form class="settings" id="settings">
+        <label for="s_thr">Поливать, если почва ниже, %</label><input type="number" id="s_thr" name="thr" min="1" max="95">
+        <label for="s_sec">Длительность полива, с</label><input type="number" id="s_sec" name="sec" min="1" max="20">
+        <label for="s_cool">Пауза между автополивами, мин</label><input type="number" id="s_cool" name="cool" min="0" max="1440">
+        <label for="s_dry">Датчик почвы: «сухо» (АЦП)</label><input type="number" id="s_dry" name="dry" min="0" max="4095">
+        <label for="s_wet">Датчик почвы: «мокро» (АЦП)</label><input type="number" id="s_wet" name="wet" min="0" max="4095">
+        <label for="s_auto">Автополив</label><label class="switch"><input type="checkbox" id="s_auto"> вкл.</label>
+        <span></span><div class="row" style="justify-content:flex-end"><button class="primary" type="submit">Сохранить</button></div>
+      </form>
+      <div class="row" style="margin-top:12px; font-size:13px; color:var(--muted)">
+        Калибровка: <button id="calDry" type="button">Сейчас сухо</button><button id="calWet" type="button">Сейчас в воде</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>События</h2>
+      <ul class="events" id="events"></ul>
+    </div>
+  </section>
+
+  <footer id="footer"></footer>
+</main>
+<div id="toast" role="status"></div>
+
+<script src="face.js"></script>
+<script>
+const MOODS = [
+  ["Мне хорошо!", "Все показатели в норме"],
+  ["Спасибо!", "Только что полили"],
+  ["Скоро полей", "Почва подсыхает"],
+  ["Хочу пить…", "Влажность почвы ниже порога"],
+  ["Ням-ням!", "Работает насос"],
+  ["Слишком мокро", "Влажность почвы ≥ 90 %"],
+  ["Жарко!", "Температура ≥ 30 °C"],
+  ["Холодно!", "Температура ≤ 12 °C"],
+  ["Мне темно", "Включено вручную"],
+  ["Слишком ярко", "Включено вручную"],
+  ["Сухой воздух", "Влажность воздуха < 30 %"],
+  ["Бак пуст!", "Включено вручную"],
+  ["Сплю…", "Включено вручную"],
+  ["Ошибка датчика", "Датчик не отвечает"],
+  ["Привет!", "Горшок включился"],
+];
+const $ = id => document.getElementById(id);
+let S = null, lastOk = 0, settingsFilled = false;
+
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 3000); }
+async function post(url, data) {
+  try {
+    const r = await fetch(url, { method: "POST", body: new URLSearchParams(data || {}) });
+    const j = await r.json();
+    if (!j.ok) toast("Не получилось: " + j.error); return j.ok;
+  } catch (e) { toast("Горшок не отвечает"); return false; }
+}
+function ago(s) {
+  if (s < 0) return "ещё не было";
+  if (s < 60) return s + " с назад";
+  if (s < 3600) return Math.floor(s / 60) + " мин назад";
+  return Math.floor(s / 3600) + " ч " + Math.floor(s % 3600 / 60) + " мин назад";
+}
+function uptime(s) { return Math.floor(s / 3600) + " ч " + String(Math.floor(s % 3600 / 60)).padStart(2, "0") + " мин"; }
+const fmt = (v, d = 0) => v.toLocaleString("ru-RU", { minimumFractionDigits: d, maximumFractionDigits: d });
+
+
+let faceMood = 14, faceGag = null;
+const nowS = () => performance.now() / 1000;
+function drawFace(s) {
+  faceMood = s.mood;
+  
+  const playing = faceGag && nowS() - faceGag.start < FaceVec.gagLength(faceGag.id);
+  if (s.gag >= 0 && (!playing || faceGag.id !== s.gag)) faceGag = { id: s.gag, start: nowS() - s.gagT / 1000 };
+}
+(function faceLoop() {
+  FaceVec.draw($("face").getContext("2d"), faceMood, nowS(), faceGag);
+  requestAnimationFrame(faceLoop);
+})();
+
+
+function tile(label, value, unit, digits, note, status) {
+  const v = value === null || value === undefined
+    ? `<div class="value na">${note || "не подключён"}</div><div class="note"></div>`
+    : `<div class="value">${fmt(value, digits)}<small>${unit}</small></div><div class="note">${status || ""}</div>`;
+  return `<div class="card tile"><div class="label">${label}</div>${v}</div>`;
+}
+const st = (cls, icon, text) => `<span class="status ${cls}">${icon} ${text}</span>`;
+function renderTiles(s) {
+  const t = [];
+  const soilStatus = s.soil === null ? "" : s.soil >= 90 ? st("warn", "▲", "слишком мокро")
+    : s.soil < s.set.thr ? st("bad", "▼", `ниже порога ${s.set.thr} %`)
+    : s.soil < s.set.thr + 10 ? st("warn", "●", "скоро полив") : st("ok", "✓", "в норме");
+  t.push(tile("Влажность почвы", s.soil, " %", 0, s.has.soil ? "нет данных" : null, soilStatus));
+  const tStatus = s.temp === null ? "" : s.temp >= 30 ? st("bad", "▲", "жарко") : s.temp <= 12 ? st("bad", "▼", "холодно") : st("ok", "✓", "в норме");
+  t.push(tile("Температура", s.temp, " °C", 1, s.has.air ? "нет данных" : null, tStatus));
+  const hStatus = s.hum === null ? "" : s.hum < 30 ? st("warn", "▼", "сухой воздух") : st("ok", "✓", "в норме");
+  t.push(tile("Влажность воздуха", s.hum, " %", 0, s.has.air ? "нет данных" : null, hStatus));
+  const bStatus = !s.bat ? "" : s.bat.pct < 20 ? st("bad", "▼", "пора зарядить") : s.bat.pct < 50 ? st("warn", "●", "наполовину") : st("ok", "✓", "заряжен");
+  t.push(tile("Аккумулятор", s.bat ? s.bat.pct : null, " %", 0, null, bStatus + (s.bat ? ` <span style="color:var(--muted)">${fmt(s.bat.v, 2)} В</span>` : "")));
+  $("tiles").innerHTML = t.join("");
+}
+
+function render(s) {
+  drawFace(s);
+  $("moodTitle").textContent = MOODS[s.mood][0];
+  $("moodWhy").textContent = s.demo ? "Демо: эмоции меняются по кругу" : MOODS[s.mood][1] + (s.sim.on ? " (имитация)" : "");
+  $("demoBanner").hidden = !s.demo;
+  renderTiles(s);
+
+  $("pumpState").innerHTML = !s.has.pump ? "не подключён"
+    : s.pump.on ? st("ok", "●", `поливает, ещё ${Math.ceil(s.pump.left / 1000)} с`) : "выключен";
+  $("pumpLast").textContent = ago(s.pump.last);
+  $("pumpCount").textContent = s.pump.count;
+  $("pumpAuto").textContent = s.set.auto ? `вкл., ниже ${s.set.thr} %, пауза ${s.set.cool} мин` : "выключен";
+  $("btnWater").disabled = !s.has.pump || s.pump.on;
+  $("btnStop").disabled = !s.pump.on;
+  $("waterSec").max = s.set.maxSec;
+
+  renderScreen(s); renderSim(s); renderWeather(s); renderWifi(s);
+  document.querySelectorAll("#moods button").forEach((b, i) => b.classList.toggle("cur", i === s.mood));
+
+  if (!settingsFilled) {
+    settingsFilled = true;
+    $("s_thr").value = s.set.thr; $("s_sec").value = s.set.sec; $("s_cool").value = s.set.cool;
+    $("s_dry").value = s.set.dry; $("s_wet").value = s.set.wet; $("s_auto").checked = s.set.auto;
+    $("waterSec").value = s.set.sec;
+  }
+  $("calDry").disabled = $("calWet").disabled = !s.has.soil;
+
+  $("events").innerHTML = s.events.length ? s.events.map(([t, txt]) =>
+    `<li><time>${ago(s.up - t)}</time><span>${txt.replace(/</g, "&lt;")}</span></li>`).join("")
+    : `<li><span style="color:var(--muted)">Пока ничего</span></li>`;
+
+  $("footer").textContent = (s.wifi.online ? `Wi-Fi «${s.wifi.ssid}» · ${s.wifi.ip} · сигнал ${s.wifi.rssi} дБм` : "Wi-Fi не подключён") +
+    ` · работает ${uptime(s.up)} · свободно ${Math.round(s.heap / 1024)} КБ`;
+}
+
+async function poll() {
+  try {
+    const r = await fetch("/api/state", { cache: "no-store" });
+    S = await r.json(); lastOk = Date.now(); render(S);
+  } catch (e) {}
+  const online = Date.now() - lastOk < 5000;
+  $("linkDot").className = "dot " + (online ? "ok" : "bad");
+  $("linkText").textContent = online ? "на связи" : "нет связи с горшком";
+}
+
+
+const CHARTS = [
+  { key: "soil", name: "Влажность почвы", unit: " %", d: 0, has: "soil", min: 0, max: 100 },
+  { key: "temp", name: "Температура", unit: " °C", d: 1, has: "air" },
+  { key: "hum",  name: "Влажность воздуха", unit: " %", d: 0, has: "air", min: 0, max: 100 },
+];
+function niceRange(vals, cfg) {
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (cfg.min !== undefined) lo = Math.min(lo, cfg.min);
+  if (cfg.max !== undefined) hi = Math.max(hi, cfg.max);
+  if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
+  const pad = cfg.min === undefined ? (hi - lo) * 0.1 : 0;
+  return [lo - pad, hi + pad];
+}
+function renderCharts(h) {
+  lastHist = h;
+  const box = $("charts"); box.innerHTML = "";
+  const H = 130, L = 34, R = 6, T = 8, B = 18;
+  CHARTS.forEach(cfg => {
+    const el = document.createElement("div"); el.className = "chart";
+    box.appendChild(el);
+    const W = Math.max(200, el.clientWidth);         
+    const pts = h.t.map((t, i) => [t, h[cfg.key][i]]).filter(p => p[1] !== null);
+    const last = pts.length ? pts[pts.length - 1][1] : null;
+    el.innerHTML = `<div class="head"><span class="name">${cfg.name}</span><span class="cur">${last === null ? "" : "сейчас " + fmt(last, cfg.d) + cfg.unit}</span></div>`;
+    if (pts.length < 2) {
+      el.innerHTML += `<div class="empty">${S && !S.has[cfg.has] ? "датчик не подключён" : "данные копятся (точка раз в " + Math.round(h.step / 60) + " мин)"}</div>`;
+      return;
+    }
+    const t1 = h.now, t0 = Math.min(pts[0][0], t1 - 3600);
+    const [lo, hi] = niceRange(pts.map(p => p[1]), cfg);
+    const x = t => L + (t - t0) / (t1 - t0) * (W - L - R);
+    const y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+    let grid = "";
+    for (let i = 0; i <= 2; i++) {
+      const v = lo + (hi - lo) * i / 2, yy = y(v);
+      grid += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="var(--grid)" stroke-width="1"/>` +
+              `<text x="${L - 6}" y="${yy + 4}" fill="var(--muted)" font-size="10" text-anchor="end">${fmt(v, cfg.d && hi - lo < 10 ? 1 : 0)}</text>`;
+    }
+    const span = (t1 - t0) / 3600;
+    grid += `<text x="${L}" y="${H - 3}" fill="var(--muted)" font-size="10">−${span >= 1 ? fmt(span, span < 10 ? 1 : 0) + " ч" : Math.round(span * 60) + " мин"}</text>` +
+            `<text x="${W - R}" y="${H - 3}" fill="var(--muted)" font-size="10" text-anchor="end">сейчас</text>`;
+    if (cfg.key === "soil" && S) {
+      const yy = y(S.set.thr);
+      grid += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="var(--warn)" stroke-width="1" stroke-dasharray="3 3"/>` +
+              `<text x="${W - R}" y="${yy - 4}" fill="var(--muted)" font-size="10" text-anchor="end">порог ${S.set.thr} %</text>`;
+    }
+    
+    let d = "", prev = null;
+    h.t.forEach((t, i) => { const v = h[cfg.key][i]; if (v === null) { prev = null; return; }
+      d += (prev === null ? "M" : "L") + x(t).toFixed(1) + " " + y(v).toFixed(1); prev = v; });
+    el.innerHTML += `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${cfg.name} за сутки">
+      ${grid}<path d="${d}" fill="none" stroke="var(--led)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+      <line class="cx" y1="${T}" y2="${H - B}" stroke="var(--muted)" stroke-width="1" visibility="hidden"/>
+      <circle class="cd" r="4" fill="var(--led)" stroke="var(--card)" stroke-width="2" visibility="hidden"/>
+      <rect x="${L}" y="0" width="${W - L - R}" height="${H}" fill="transparent"/></svg><div class="tip"></div>`;
+    const svg = el.querySelector("svg"), tip = el.querySelector(".tip"), cx = svg.querySelector(".cx"), cd = svg.querySelector(".cd");
+    const hide = () => { cx.setAttribute("visibility", "hidden"); cd.setAttribute("visibility", "hidden"); tip.style.display = "none"; };
+    svg.addEventListener("pointermove", e => {
+      const rc = svg.getBoundingClientRect(), sx = (e.clientX - rc.left) / rc.width * W;
+      let best = pts[0]; for (const p of pts) if (Math.abs(x(p[0]) - sx) < Math.abs(x(best[0]) - sx)) best = p;
+      const px = x(best[0]), py = y(best[1]);
+      cx.setAttribute("x1", px); cx.setAttribute("x2", px); cx.setAttribute("visibility", "visible");
+      cd.setAttribute("cx", px); cd.setAttribute("cy", py); cd.setAttribute("visibility", "visible");
+      tip.innerHTML = `<b>${fmt(best[1], cfg.d)}${cfg.unit}</b> · ${ago(h.now - best[0])}`;
+      tip.style.left = (px / W * rc.width) + "px"; tip.style.top = (py / H * rc.height + (rc.top - el.getBoundingClientRect().top) - 8) + "px";
+      tip.style.display = "block";
+    });
+    svg.addEventListener("pointerleave", hide);
+  });
+}
+let lastHist = null;
+addEventListener("resize", () => { clearTimeout(renderCharts.t); renderCharts.t = setTimeout(() => lastHist && renderCharts(lastHist), 200); });
+async function pollHistory() {
+  try { const r = await fetch("/api/history", { cache: "no-store" }); renderCharts(await r.json()); } catch (e) {}
+}
+
+
+$("moods").innerHTML = MOODS.map(([t], i) => `<button type="button" data-m="${i}">${t}</button>`).join("");
+$("moods").addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (await post("/api/mood", { m: b.dataset.m })) { toast("Показываю «" + MOODS[b.dataset.m][0] + "»"); poll(); }
+});
+const GAG_NAMES = { LOOK: "Оглядеться", WINK: "Подмигнуть", YAWN: "Зевнуть", SNEEZE: "Чихнуть", DIZZY: "Голова кружится",
+  SING: "Петь", STARS: "Восторг", LAUGH: "Смеяться", KISS: "Поцелуй", SURPRISE: "Удивиться" };
+$("gags").innerHTML = FaceVec.GAGS.map((g, i) => `<button type="button" data-g="${i}">${GAG_NAMES[g] || g}</button>`).join("");
+$("gags").addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const g = +b.dataset.g;
+  if (await post("/api/gag", { g })) faceGag = { id: g, start: nowS() };
+});
+$("btnWater").onclick = async () => { if (await post("/api/water", { s: $("waterSec").value })) { toast("Поливаю"); poll(); } };
+$("btnStop").onclick = async () => { if (await post("/api/stop")) poll(); };
+$("calDry").onclick = async () => { if (await post("/api/calibrate", { which: "dry" })) { toast("Запомнил «сухо»"); settingsFilled = false; poll(); } };
+$("calWet").onclick = async () => { if (await post("/api/calibrate", { which: "wet" })) { toast("Запомнил «мокро»"); settingsFilled = false; poll(); } };
+$("forget").onclick = async () => {
+  if (!confirm("Горшок забудет сеть, перезагрузится и покажет на экране QR-код для новой настройки. Продолжить?")) return;
+  if (await post("/api/wifi/forget")) toast("Перезагружаюсь — смотрите на экран горшка");
+};
+$("settings").addEventListener("submit", async e => {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target)); data.auto = $("s_auto").checked ? "1" : "0";
+  if (await post("/api/settings", data)) { toast("Сохранено"); settingsFilled = false; poll(); pollHistory(); }
+});
+
+
+const PAGES = ["Датчики", "Часы", "Погода", "Растение", "Аккумулятор", "Wi-Fi"];
+$("pages").innerHTML = PAGES.map((n, i) => `<div class="page"><button type="button" data-p="${i}">${n}</button>
+  <label><input type="checkbox" data-m="${i}"> листать</label></div>`).join("");
+let screenTouch = 0;
+$("pages").addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (await post("/api/screen", { page: b.dataset.p })) poll();
+});
+$("pages").addEventListener("change", async () => {
+  screenTouch = Date.now();
+  let m = 0; document.querySelectorAll("#pages input").forEach(c => { if (c.checked) m |= 1 << c.dataset.m; });
+  if (await post("/api/screen", { mask: m })) poll();
+});
+$("rot").onchange = async () => { screenTouch = Date.now(); if (await post("/api/screen", { rot: $("rot").value })) poll(); };
+function renderScreen(s) {
+  document.querySelectorAll("#pages button").forEach((b, i) => b.classList.toggle("cur", i === s.screen.page && !s.pump.on));
+  if (Date.now() - screenTouch > 3000) {
+    document.querySelectorAll("#pages input").forEach((c, i) => c.checked = !!(s.screen.mask >> i & 1));
+    const r = String(s.screen.rot);
+    if (![...$("rot").options].some(o => o.value === r)) $("rot").add(new Option(`каждые ${r} с`, r));
+    $("rot").value = r;
+  }
+  $("weatherHint").hidden = s.weather.lat !== null || s.sim.w;
+}
+
+
+const SIMK = ["soil", "temp", "hum", "bat"];
+let simTouch = 0;
+function simOut() {
+  $("o_soil").textContent = $("v_soil").value + " %";
+  $("o_temp").textContent = fmt(+$("v_temp").value, 1) + " °C";
+  $("o_hum").textContent = $("v_hum").value + " %";
+  $("o_wt").textContent = $("wt").value + " °C";
+  $("o_bat").textContent = $("v_bat").value + " %";
+  SIMK.forEach(k => { $("v_" + k).disabled = !$("has_" + k).checked; $("o_" + k).style.visibility = $("has_" + k).checked ? "" : "hidden"; });
+  $("wc").disabled = $("wt").disabled = $("wd").disabled = !$("wOn").checked;
+  $("simBox").classList.toggle("off", !$("simOn").checked);
+}
+function sendSim() {
+  simTouch = Date.now(); simOut();
+  clearTimeout(sendSim.t);
+  sendSim.t = setTimeout(() => {
+    const v = k => $("has_" + k).checked ? $("v_" + k).value : "";
+    post("/api/sim", { on: $("simOn").checked ? 1 : 0, bat: v("bat"), soil: v("soil"), temp: v("temp"), hum: v("hum"),
+      w: $("wOn").checked ? 1 : 0, wt: $("wt").value, wc: $("wc").value, wd: $("wd").checked ? 1 : 0 })
+      .then(ok => ok && poll());
+  }, 150);
+}
+["simOn", "wOn", "wc", "wd", ...SIMK.map(k => "has_" + k)].forEach(id => $(id).addEventListener("change", sendSim));
+[...SIMK.map(k => "v_" + k), "wt"].forEach(id => $(id).addEventListener("input", sendSim));
+function renderSim(s) {
+  if (Date.now() - simTouch < 3000) return;          
+  const m = s.sim;
+  $("simOn").checked = m.on;
+  SIMK.forEach(k => { $("has_" + k).checked = m[k] !== null; if (m[k] !== null) $("v_" + k).value = m[k]; });
+  $("wOn").checked = m.w;
+  if (m.w) { $("wt").value = m.wt; $("wc").value = String(m.wc); $("wd").checked = m.wd; }
+  simOut();
+}
+simOut();
+
+
+const WX = { 0: "ясно", 1: "почти ясно", 2: "переменная облачность", 3: "пасмурно", 45: "туман", 48: "туман",
+  51: "морось", 53: "морось", 55: "морось", 56: "морось", 57: "морось", 61: "дождь", 63: "дождь", 65: "ливень",
+  66: "ледяной дождь", 67: "ледяной дождь", 71: "снег", 73: "снег", 75: "сильный снег", 77: "снег",
+  80: "ливень", 81: "ливень", 82: "ливень", 85: "снегопад", 86: "снегопад", 95: "гроза", 96: "гроза", 99: "гроза" };
+const tzLabel = m => "UTC" + (m < 0 ? "−" : "+") + Math.floor(Math.abs(m) / 60) + (Math.abs(m) % 60 ? ":" + String(Math.abs(m) % 60).padStart(2, "0") : "");
+for (let m = -720; m <= 840; m += 30) if (m % 60 === 0 || [-570, -210, 210, 270, 330, 345, 390, 525, 570, 630].includes(m) || m === 345)
+  $("tzSel").add(new Option(tzLabel(m) + (m === 300 ? " — Ташкент" : m === 180 ? " — Москва" : ""), m));
+let tzTouch = 0;
+async function setTz(m) {
+  tzTouch = Date.now();
+  if (await post("/api/tz", { tz: m })) { toast("Часовой пояс: " + tzLabel(m)); poll(); }
+}
+$("tzSel").onchange = () => setTz(+$("tzSel").value);
+$("tzBrowser").onclick = () => {
+  const m = -new Date().getTimezoneOffset();
+  if (![...$("tzSel").options].some(o => +o.value === m)) $("tzSel").add(new Option(tzLabel(m), m));
+  $("tzSel").value = m; setTz(m);
+};
+function renderWeather(s) {
+  const w = s.weather;
+  $("wxCity").textContent = w.city || (w.lat !== null ? `${w.lat}, ${w.lon}` : "не выбран");
+  $("cityClear").hidden = w.lat === null;
+  $("wxNow").textContent = w.lat === null ? "—" : s.sim.w ? "включена имитация погоды" :
+    w.ok ? `${w.temp > 0 ? "+" : ""}${fmt(w.temp, 1)} °C, ${WX[w.code] || "—"} · обновлено ${ago(w.ago)}` : "загружается…";
+  $("tzName").textContent = tzLabel(w.tz);
+  if (Date.now() - tzTouch > 3000) {
+    if (![...$("tzSel").options].some(o => +o.value === w.tz)) $("tzSel").add(new Option(tzLabel(w.tz), w.tz));
+    $("tzSel").value = w.tz;
+  }
+  $("tzTime").textContent = w.time ? new Date((w.time + w.tz * 60) * 1000).toISOString().slice(11, 16) +
+    ", " + new Date((w.time + w.tz * 60) * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: "UTC" })
+    : "ещё не синхронизировано";
+}
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+let found = [];
+$("citySearch").addEventListener("submit", async e => {
+  e.preventDefault();
+  const q = $("cityQ").value.trim(); if (q.length < 2) return toast("Введите название города");
+  $("cityGo").disabled = true; $("cityFound").innerHTML = `<li style="color:var(--muted);font-size:13px">Ищу…</li>`;
+  try {
+    const j = await (await fetch("/api/geocode?q=" + encodeURIComponent(q), { cache: "no-store" })).json();
+    if (!j.ok) { $("cityFound").innerHTML = ""; toast("Не получилось: " + j.error); return; }
+    found = j.list;
+    $("cityFound").innerHTML = found.length ? found.map((c, i) => `<li><button type="button" data-i="${i}">${esc(c.name)}` +
+      `<small>${esc([c.admin, c.country].filter(Boolean).join(", "))}</small></button></li>`).join("")
+      : `<li style="color:var(--muted);font-size:13px">Ничего не нашлось</li>`;
+  } catch (err) { $("cityFound").innerHTML = ""; toast("Горшок не отвечает"); }
+  finally { $("cityGo").disabled = false; }
+});
+$("cityFound").addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const c = found[b.dataset.i];
+  if (await post("/api/place", { lat: c.lat, lon: c.lon, city: c.name })) {
+    toast("Погода для города " + c.name); $("cityFound").innerHTML = ""; $("cityQ").value = ""; poll();
+  }
+});
+$("cityClear").onclick = async () => { if (await post("/api/place", { clear: 1 })) poll(); };
+
+const bars = r => { const n = r > -55 ? 4 : r > -65 ? 3 : r > -75 ? 2 : 1;
+  return `<span class="bars">${[4, 7, 10, 12].map((h, i) => `<i style="height:${h}px" class="${i < n ? "on" : ""}"></i>`).join("")}</span>`; };
+const sigWord = r => r > -55 ? "отличный" : r > -65 ? "хороший" : r > -75 ? "средний" : "слабый";
+function renderWifi(s) {
+  const w = s.wifi;
+  $("wfSsid").textContent = w.online ? w.ssid : "не подключён";
+  $("wfSig").innerHTML = w.online ? `${bars(w.rssi)}${sigWord(w.rssi)}, ${w.rssi} дБм` : "—";
+  $("wfIp").innerHTML = w.online ? `${esc(w.ip)} · smartpot.local` : "—";
+  $("wfFail").hidden = !w.fail;
+  $("wfFail").textContent = w.fail ? `Не удалось подключиться к ${w.fail}. Горшок вернулся к «${w.ssid}».` : "";
+}
+let nets = [];
+function showNets() {
+  const cur = S && S.wifi.ssid;
+  $("wfList").innerHTML = nets.length ? nets.map((n, i) => `<li><button type="button" data-i="${i}" class="${n.ssid === cur ? "cur" : ""}">` +
+    `<span>${bars(n.rssi)}${esc(n.ssid)}</span><small>${n.ssid === cur ? "подключено · " : ""}${n.open ? "открытая" : "🔒"}</small></button></li>`).join("")
+    : `<li style="color:var(--muted);font-size:13px">Сетей не найдено</li>`;
+}
+async function scan(refresh) {
+  $("wfScan").disabled = true;
+  $("wfList").innerHTML = `<li style="color:var(--muted);font-size:13px">Ищу сети…</li>`;
+  try {
+    for (let i = 0; i < 20; i++) {
+      const r = await (await fetch("/api/scan" + (refresh && i === 0 ? "?refresh=1" : ""), { cache: "no-store" })).json();
+      if (!r.busy) { nets = r.list.sort((a, b) => b.rssi - a.rssi); showNets(); return; }
+      await new Promise(x => setTimeout(x, 800));
+    }
+    $("wfList").innerHTML = ""; toast("Поиск сетей не закончился, попробуйте ещё раз");
+  } catch (e) { $("wfList").innerHTML = ""; toast("Горшок не отвечает"); }
+  finally { $("wfScan").disabled = false; }
+}
+function pickNet(name, open) {
+  $("wfForm").hidden = false; $("wfHint").hidden = true;
+  $("wfName").value = name; $("wfPass").value = "";
+  $("wfPass").hidden = !!open; $("wfPass").required = !open;
+  (name ? (open ? $("wfName") : $("wfPass")) : $("wfName")).focus();
+}
+$("wfScan").onclick = () => scan(true);
+$("wfManual").onclick = e => { e.preventDefault(); pickNet("", false); };
+$("wfList").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const n = nets[b.dataset.i]; pickNet(n.ssid, n.open);
+});
+$("wfForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const ssid = $("wfName").value.trim(); if (!ssid) return toast("Введите название сети");
+  if (S && ssid === S.wifi.ssid && !confirm("Горшок уже в этой сети. Переподключиться с новым паролем?")) return;
+  if (await post("/api/wifi", { ssid, pass: $("wfPass").hidden ? "" : $("wfPass").value })) {
+    toast("Подключаюсь к «" + ssid + "»…"); $("wfForm").hidden = true; $("wfHint").hidden = false; $("wfList").innerHTML = "";
+  }
+});
+
+poll(); pollHistory();
+setInterval(poll, 1000);
+setInterval(pollHistory, 60000);
+</script>
+</body>
+</html>
