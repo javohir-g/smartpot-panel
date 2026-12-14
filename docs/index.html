@@ -3,110 +3,92 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f3f6f4">
+<meta name="theme-color" content="#eaf3ec">
 <title>q.pot</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#f3f6f4;--card:rgba(255,255,255,.78);--ink:#111613;--mut:#7b827e;--green:#1f6b2a;--ok:#3cb043;--bad:#d8453b;--orange:#f07a2b;--blue:#3d8ef0;--line:rgba(17,22,19,.06)}
+:root{--bg:#eaf3ec;--ink:#13201a;--mut:#7a8a80;--g1:#3a9a5c;--g2:#1f6b3a;--deep:#174d2b;--bad:#e5533d;--warn:#ffd36b;--m:16px;--r:30px}
 *{box-sizing:border-box;margin:0}
 body{background:var(--bg);color:var(--ink);font-family:Outfit,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh;overflow-x:hidden}
-body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(60% 40% at 100% 20%,rgba(120,180,110,.18),transparent 70%),radial-gradient(50% 30% at 0% 55%,rgba(120,180,110,.12),transparent 70%)}
-main{max-width:430px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) var(--m) calc(32px + env(safe-area-inset-bottom))}
-:root{--m:16px;--g:12px;--r:24px;--pad:16px}
-header{display:flex;align-items:center;height:56px}
-.logo{height:38px}
-.card{background:var(--card);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:var(--r);box-shadow:0 4px 18px rgba(20,40,25,.05)}
-.hero{position:relative;margin-top:28px;height:230px;overflow:visible}
-.hero img{position:absolute;right:-6px;bottom:8px;width:64%;height:auto;filter:drop-shadow(0 14px 18px rgba(20,40,25,.16))}
-.hero .t{position:relative;z-index:1;padding:20px}
-.hero h2{font-size:26px;line-height:32px;font-weight:700}
-.status{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:17px;line-height:22px}
-.status b{width:10px;height:10px;border-radius:50%;background:var(--mut)}
-.status b.ok{background:var(--ok)}.status b.bad{background:var(--bad)}
-.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--g);margin-top:var(--g)}
-.tile{aspect-ratio:5/6;padding:14px;display:flex;flex-direction:column}
-.ic{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;flex:none}
-.ic svg{width:22px;height:22px}
-.ic.gr{background:rgba(31,107,42,.1)}.ic.or{background:rgba(240,122,43,.12)}.ic.bl{background:rgba(61,142,240,.12)}
-.tile .v{margin-top:auto;font-size:26px;line-height:30px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em;white-space:nowrap}
-.tile .l{margin-top:2px;font-size:13px;line-height:16px;min-height:32px;color:var(--mut)}
-.tile.low .v{color:var(--bad)}
-.list{margin-top:var(--g);padding:0 var(--pad)}
-.row{display:flex;align-items:center;gap:14px;min-height:76px;padding:14px 0}
-.row+.row{border-top:.5px solid rgba(17,22,19,.1)}
-.row .ic{width:40px;height:40px;border-radius:12px;background:rgba(31,107,42,.1)}
-.row .ic svg{width:24px;height:24px;stroke:var(--green)}
+main{max-width:430px;margin:0 auto;padding:calc(10px + env(safe-area-inset-top)) var(--m) calc(28px + env(safe-area-inset-bottom))}
+header{height:56px;display:flex;align-items:center}
+.logo{height:34px}
+
+.hero{position:relative;margin-top:24px;height:330px;border-radius:var(--r);background:radial-gradient(120% 90% at 0% 100%,#4fb06f 0%,transparent 60%),linear-gradient(160deg,var(--g1),var(--g2));color:#fff;box-shadow:0 18px 40px rgba(31,107,58,.28)}
+.hero::after{content:"";position:absolute;left:-40px;bottom:-60px;width:260px;height:260px;border-radius:50%;background:rgba(255,255,255,.07)}
+.hero img{position:absolute;z-index:1;left:-26px;bottom:-6px;width:72%;height:auto;filter:drop-shadow(0 18px 20px rgba(0,30,10,.35))}
+.side{position:absolute;z-index:2;top:22px;right:20px;bottom:22px;width:42%;display:flex;flex-direction:column}
+.side h1{font-size:28px;line-height:32px;font-weight:700;letter-spacing:-.01em}
+.pill{align-self:flex-start;display:inline-flex;align-items:center;gap:7px;margin-top:8px;padding:5px 11px 5px 9px;border-radius:99px;background:rgba(255,255,255,.16);font-size:13px;font-weight:500}
+.pill b{width:8px;height:8px;border-radius:50%;background:#cfd8d2}
+.pill b.ok{background:#7dff9e;box-shadow:0 0 0 3px rgba(125,255,158,.25)}.pill b.bad{background:#ff8a7a}
+.stats{margin-top:auto;display:flex;flex-direction:column;gap:14px}
+.stat .v{font-size:34px;line-height:36px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat .v small{font-size:18px;font-weight:600;margin-left:2px;vertical-align:top;line-height:24px;opacity:.9}
+.stat .l{font-size:13px;opacity:.8}
+.stat.low .v{color:var(--warn)}
+
+.sheet{margin-top:14px;background:#fff;border-radius:var(--r);padding:6px 20px;box-shadow:0 10px 30px rgba(20,60,35,.07)}
+.alert{display:none;gap:12px;align-items:center;padding:16px 0;border-bottom:.5px solid rgba(19,32,26,.1);font-weight:600;font-size:15px;line-height:20px}
+.alert::before{content:"";width:3px;align-self:stretch;border-radius:2px;background:var(--g1)}
+.alert.show{display:flex}
+.alert.err{color:var(--bad);cursor:pointer}.alert.err::before{background:var(--bad)}
+.row{display:flex;align-items:center;gap:14px;min-height:80px;padding:14px 0}
+.row+.row{border-top:.5px solid rgba(19,32,26,.1)}
 .row .tx{flex:1;min-width:0}
-.row h3{font-size:17px;line-height:22px;font-weight:600}
-.row p{margin-top:1px;font-size:14px;line-height:18px;color:var(--mut)}
-.play{width:48px;height:48px;flex:none;border-radius:50%;border:0;background:var(--green);display:grid;place-items:center;cursor:pointer;transition:transform .15s,opacity .2s}
+.row h3{font-size:18px;line-height:22px;font-weight:600}
+.row p{margin-top:2px;font-size:14px;line-height:18px;color:var(--mut)}
+.play{width:56px;height:56px;flex:none;border-radius:50%;border:0;background:var(--g2);display:grid;place-items:center;cursor:pointer;box-shadow:0 8px 18px rgba(31,107,58,.35);transition:transform .15s,opacity .2s}
 .play:active{transform:scale(.94)}
-.play:disabled{opacity:.35;cursor:default}
-.play svg{width:20px;height:20px;fill:#fff}
-.tg{position:relative;width:51px;height:31px;flex:none;border-radius:16px;background:#dfe5e0;border:0;padding:0;cursor:pointer;transition:background .2s}
+.play:disabled{opacity:.3;box-shadow:none;cursor:default}
+.play svg{width:22px;height:22px;fill:#fff}
+.tg{position:relative;width:51px;height:31px;flex:none;border-radius:16px;background:#dde6e0;border:0;padding:0;cursor:pointer;transition:background .2s}
 .tg::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.18);transition:transform .2s}
-.tg[aria-checked=true]{background:var(--green)}
+.tg[aria-checked=true]{background:var(--g2)}
 .tg[aria-checked=true]::after{transform:translateX(20px)}
 .tg:disabled{opacity:.4;cursor:default}
-.note{margin:12px 0 0;font-size:14px;color:var(--mut);min-height:18px;text-align:center}
-.note.err{color:var(--bad);cursor:pointer}
-dialog{border:0;border-radius:22px;padding:24px;width:min(92vw,380px);font-family:inherit}
-dialog::backdrop{background:rgba(10,20,12,.35)}
+
+dialog{border:0;border-radius:24px;padding:24px;width:min(92vw,380px);font-family:inherit}
+dialog::backdrop{background:rgba(10,30,18,.4)}
 dialog h4{font-size:20px}
 dialog p{font-size:14px;color:var(--mut);margin:8px 0 14px}
-input{font:inherit;width:100%;padding:12px 14px;border-radius:12px;border:1px solid #dfe5e0;background:var(--bg)}
+input{font:inherit;width:100%;padding:12px 14px;border-radius:12px;border:1px solid #dde6e0;background:var(--bg)}
 .dl{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
-.dl button{font:inherit;font-weight:600;border-radius:12px;border:0;padding:11px 18px;cursor:pointer;background:#eef2ef}
-.dl button.pri{background:var(--green);color:#fff}
-@media (max-width:370px){:root{--g:10px}.tile{padding:12px}.tile .v{font-size:22px}.hero{height:210px}}
+.dl button{font:inherit;font-weight:600;border-radius:12px;border:0;padding:11px 18px;cursor:pointer;background:#eef3ef}
+.dl button.pri{background:var(--g2);color:#fff}
+@media (max-width:370px){:root{--m:12px}.hero{height:310px}.stat .v{font-size:28px;line-height:30px}.side h1{font-size:24px}}
 </style>
 </head>
 <body>
 <main>
- <header>
-  <img class="logo" src="logo.png" alt="q.pot">
- </header>
+ <header><img class="logo" src="logo.png" alt="q.pot"></header>
 
- <section class="hero card">
+ <section class="hero">
   <img src="pot.png" alt="QPot-01">
-  <div class="t">
-   <h2>QPot-01</h2>
-   <div class="status"><b id="dot"></b><span id="st">Ulanmoqda…</span></div>
+  <div class="side">
+   <h1>QPot-01</h1>
+   <span class="pill"><b id="dot"></b><span id="st">Ulanmoqda…</span></span>
+   <div class="stats">
+    <div class="stat" id="tSoil"><div class="v" id="soil">—</div><div class="l" id="soilL">Tuproq namligi</div></div>
+    <div class="stat"><div class="v" id="temp">—</div><div class="l">Harorat</div></div>
+    <div class="stat"><div class="v" id="hum">—</div><div class="l">Havo namligi</div></div>
+   </div>
   </div>
  </section>
 
- <section class="tiles">
-  <div class="tile card" id="tSoil">
-   <div class="ic gr"><svg viewBox="0 0 24 24" fill="none" stroke="#1f6b2a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7S5.5 9.6 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 9.6 12 2.7 12 2.7z"/><path d="M9.5 16.5c0-2.5 2-4.5 5-4.5 0 3-2 5-4.5 5"/><path d="M9.5 17.5l2.5-2.5"/></svg></div>
-   <div class="v" id="soil">—</div><div class="l">Tuproq namligi</div>
-  </div>
-  <div class="tile card">
-   <div class="ic or"><svg viewBox="0 0 24 24" fill="none" stroke="#f07a2b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.8V4.5a2.5 2.5 0 0 0-5 0v10.3a4.5 4.5 0 1 0 5 0z"/><circle cx="11.5" cy="18" r="1.6" fill="#f07a2b"/><path d="M11.5 16.4V9"/><path d="M17 5h2M17 8h2M17 11h2"/></svg></div>
-   <div class="v" id="temp">—</div><div class="l">Harorat</div>
-  </div>
-  <div class="tile card">
-   <div class="ic bl"><svg viewBox="0 0 24 24"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8cc4ff"/><stop offset="1" stop-color="#3d8ef0"/></linearGradient></defs><path d="M12 2.7S5.5 9.6 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 9.6 12 2.7 12 2.7z" fill="url(#g)"/><path d="M9 14.5a3 3 0 0 0 2.2 3" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity=".8"/></svg></div>
-   <div class="v" id="hum">—</div><div class="l">Havo namligi</div>
-  </div>
- </section>
-
- <section class="list card">
+ <section class="sheet">
+  <div class="alert" id="note"></div>
   <div class="row">
-   <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="9" height="9" rx="2"/><path d="M12 9h4l3-2v8l-3-2h-4"/><path d="M6 15v4M9 15v4M4 19h7"/><circle cx="7.5" cy="10.5" r="1.5"/></svg></div>
-   <div class="tx"><h3>Sug‘orish</h3><p id="wSub">Nasosni qo‘lda ishga tushirish</p></div>
-  <button class="play" id="water" aria-label="Sug‘orish" disabled><svg viewBox="0 0 24 24" id="wIcon"><path d="M8 5.5v13l11-6.5z"/></svg></button>
+   <div class="tx"><h3>Sug‘orish</h3><p id="wSub">Qo‘lda ishga tushirish</p></div>
+   <button class="play" id="water" aria-label="Sug‘orish" disabled><svg viewBox="0 0 24 24" id="wIcon"><path d="M8 5.5v13l11-6.5z"/></svg></button>
   </div>
-
   <div class="row">
-   <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/><path d="M12 8.5s-2.5 2.6-2.5 4.4a2.5 2.5 0 0 0 5 0c0-1.8-2.5-4.4-2.5-4.4z"/></svg></div>
    <div class="tx"><h3>Avto sug‘orish</h3><p id="aSub">Tuproq quriganda</p></div>
-  <button class="tg" id="auto" role="switch" aria-checked="false" aria-label="Avto sug‘orish" disabled></button>
+   <button class="tg" id="auto" role="switch" aria-checked="false" aria-label="Avto sug‘orish" disabled></button>
   </div>
  </section>
-
- <p class="note" id="note"></p>
 </main>
 
 <dialog id="dlg">
@@ -128,18 +110,22 @@ const PLAY = '<path d="M8 5.5v13l11-6.5z"/>', STOP = '<rect x="6.5" y="6.5" widt
 
 let st = {}, sensor = {}, online = null, connected = false, pending = null;
 
-const num = (v, unit, d = 0) => v == null ? "—" : Number(v).toFixed(d) + unit;
+const num = (v, unit, d = 0) => v == null ? "—" : Number(v).toFixed(d) + "<small>" + unit + "</small>";
 
 function render() {
   const live = connected && online === true;
   $("dot").className = live ? "ok" : connected && online === false ? "bad" : "";
   $("st").textContent = !connected ? "Brokerga ulanmagan" : online === false ? "Ulanmagan" : online ? "Ulangan" : "Kutilmoqda…";
 
-  $("soil").textContent = num(sensor.soil, "%");
-  $("temp").textContent = num(sensor.temperature, "°C", 1);
-  $("hum").textContent = num(sensor.humidity, "%");
+  $("soil").innerHTML = num(sensor.soil, "%");
+  $("temp").innerHTML = num(sensor.temperature, "°", 1);
+  $("hum").innerHTML = num(sensor.humidity, "%");
   const low = sensor.soil != null && st.threshold != null && sensor.soil < st.threshold;
   $("tSoil").classList.toggle("low", low);
+  $("soilL").textContent = low ? "Suv kerak!" : "Tuproq namligi";
+  const TANK = "Idishga suv quying!";
+  if (st.mood === "TANK_EMPTY" && !pending && !$("note").textContent) note(TANK);
+  else if (st.mood !== "TANK_EMPTY" && $("note").textContent === TANK) note("");
 
   $("water").disabled = !(live && st.pumpAvailable);
   $("wIcon").innerHTML = st.pumping ? STOP : PLAY;
@@ -150,8 +136,8 @@ function render() {
   $("auto").setAttribute("aria-checked", st.auto ? "true" : "false");
   $("aSub").textContent = st.threshold != null ? `Tuproq ${st.threshold}% dan past bo‘lsa` : "Tuproq quriganda";
 }
-$("note").onclick = () => $("note").classList.contains("err") && askKey();
-function note(t, err) { $("note").textContent = t; $("note").className = "note" + (err ? " err" : ""); }
+$("note").onclick = () => $("note").classList.contains("err") && askKey().then(() => note(""));
+function note(t, err) { $("note").textContent = t; $("note").className = "alert" + (t ? " show" : "") + (err ? " err" : ""); }
 
 const client = mqtt.connect(C.url, {
   username: C.user, password: C.pass, clientId: "web-" + Math.random().toString(16).slice(2, 10),
