@@ -1,94 +1,125 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="uz">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f5f5f2">
-<title>Умный горшок</title>
+<meta name="theme-color" content="#f3f6f4">
+<title>q.pot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#f5f5f2;--card:#fff;--ink:#16181a;--mut:#80858a;--line:#e7e7e3;--ok:#2fa24a;--bad:#d8453b;--warn:#e19a1b;--acc:#16181a}
-@media (prefers-color-scheme:dark){:root{--bg:#111213;--card:#1b1c1e;--ink:#f0f0ee;--mut:#8b9095;--line:#2a2b2e;--acc:#f0f0ee}}
+:root{--bg:#f3f6f4;--card:rgba(255,255,255,.78);--ink:#111613;--mut:#7b827e;--green:#1f6b2a;--ok:#3cb043;--bad:#d8453b;--orange:#f07a2b;--blue:#3d8ef0;--line:rgba(17,22,19,.06)}
 *{box-sizing:border-box;margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
-main{max-width:520px;margin:0 auto;padding:28px 18px calc(28px + env(safe-area-inset-bottom))}
-header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:22px}
-h1{font-size:24px;font-weight:650;letter-spacing:-.01em}
-.st{font-size:14px;color:var(--mut);display:flex;align-items:center;gap:7px;white-space:nowrap}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--mut)}
-.dot.ok{background:var(--ok)}.dot.bad{background:var(--bad)}
-.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.m{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 14px 16px}
-.m .l{font-size:13px;color:var(--mut)}
-.m .v{font-size:34px;font-weight:600;letter-spacing:-.02em;margin-top:6px;font-variant-numeric:tabular-nums}
-.m .v small{font-size:17px;font-weight:500;color:var(--mut);margin-left:2px}
-.m.low .v{color:var(--bad)}
-.rows{background:var(--card);border:1px solid var(--line);border-radius:16px;margin-top:10px}
-.r{display:flex;justify-content:space-between;gap:12px;padding:13px 16px;border-top:1px solid var(--line);font-size:15px}
-.r:first-child{border-top:0}
-.r span:first-child{color:var(--mut)}
-.r span:last-child{text-align:right;font-variant-numeric:tabular-nums}
-h2{font-size:13px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.06em;margin:26px 4px 10px}
-.ctl{display:flex;gap:10px;align-items:stretch}
-button{font:inherit;font-weight:600;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:13px 16px;cursor:pointer;touch-action:manipulation}
-button.pri{background:var(--acc);color:var(--bg);border-color:var(--acc);flex:1}
-button:disabled{opacity:.4;cursor:default}
-.sec{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}
-.sec button{border:0;border-radius:0;padding:13px 14px;font-weight:500}
-.sec b{min-width:42px;text-align:center;font-variant-numeric:tabular-nums}
-.sw{display:flex;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-top:10px}
-.tg{position:relative;width:50px;height:30px;border-radius:15px;background:var(--line);border:0;padding:0;transition:background .2s}
-.tg::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
-.tg[aria-checked=true]{background:var(--ok)}
-.tg[aria-checked=true]::after{transform:translateX(20px)}
-.note{font-size:13px;color:var(--mut);margin:10px 4px 0;min-height:18px}
+body{background:var(--bg);color:var(--ink);font-family:Outfit,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(60% 40% at 100% 20%,rgba(120,180,110,.18),transparent 70%),radial-gradient(50% 30% at 0% 55%,rgba(120,180,110,.12),transparent 70%)}
+main{max-width:440px;margin:0 auto;padding:calc(22px + env(safe-area-inset-top)) 18px calc(30px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;justify-content:space-between}
+.logo{height:44px}
+.bell{position:relative;width:52px;height:52px;border-radius:50%;border:0;background:#fff;display:grid;place-items:center;box-shadow:0 6px 20px rgba(20,40,25,.08);cursor:pointer}
+.bell svg{width:24px;height:24px;stroke:var(--green)}
+.bell i{position:absolute;top:13px;right:14px;width:9px;height:9px;border-radius:50%;background:var(--bad);border:2px solid #fff;display:none}
+.bell.on i{display:block}
+.hi{margin-top:26px;font-size:28px;font-weight:700;letter-spacing:-.01em}
+.sub{margin-top:6px;font-size:18px;color:var(--mut)}
+.hero{position:relative;margin-top:24px;height:300px;border-radius:26px;background:linear-gradient(160deg,rgba(255,255,255,.9),rgba(235,242,236,.6));box-shadow:0 10px 30px rgba(20,40,25,.06);overflow:hidden}
+.hero img{position:absolute;right:0;bottom:0;height:92%;max-width:64%;object-fit:cover;object-position:left bottom;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 22%),linear-gradient(180deg,transparent 0,#000 14%);-webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,transparent 0,#000 22%),linear-gradient(180deg,transparent 0,#000 14%);mask-composite:intersect}
+.hero .t{position:relative;padding:26px 0 0 26px}
+.hero h2{font-size:28px;font-weight:700}
+.status{display:flex;align-items:center;gap:9px;margin-top:8px;font-size:18px}
+.status b{width:11px;height:11px;border-radius:50%;background:var(--mut)}
+.status b.ok{background:var(--ok)}.status b.bad{background:var(--bad)}
+.mood{margin-top:10px;font-size:15px;color:var(--mut);max-width:40%}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+.tile{background:var(--card);backdrop-filter:blur(10px);border-radius:22px;padding:22px 8px 20px;text-align:center;box-shadow:0 6px 20px rgba(20,40,25,.05)}
+.tile svg{width:34px;height:34px}
+.tile .l{margin-top:10px;font-size:16px;line-height:1.2;min-height:39px}
+.tile .v{margin-top:12px;font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.tile.low .v{color:var(--bad)}
+.row{display:flex;align-items:center;gap:16px;background:var(--card);backdrop-filter:blur(10px);border-radius:22px;padding:18px 20px;margin-top:14px;box-shadow:0 6px 20px rgba(20,40,25,.05)}
+.row>svg{width:34px;height:34px;flex:none;stroke:var(--green)}
+.row .tx{flex:1;min-width:0}
+.row h3{font-size:20px;font-weight:600}
+.row p{margin-top:3px;font-size:15px;color:var(--mut)}
+.play{width:58px;height:58px;flex:none;border-radius:50%;border:0;background:var(--green);display:grid;place-items:center;cursor:pointer;transition:transform .15s,opacity .2s}
+.play:active{transform:scale(.94)}
+.play:disabled{opacity:.35;cursor:default}
+.play svg{width:22px;height:22px;fill:#fff}
+.tg{position:relative;width:54px;height:32px;flex:none;border-radius:16px;background:#dfe5e0;border:0;padding:0;cursor:pointer;transition:background .2s}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .2s}
+.tg[aria-checked=true]{background:var(--green)}
+.tg[aria-checked=true]::after{transform:translateX(22px)}
+.tg:disabled{opacity:.4;cursor:default}
+.note{margin:14px 6px 0;font-size:14px;color:var(--mut);min-height:18px;text-align:center}
 .note.err{color:var(--bad)}
-.key{margin-top:30px;font-size:13px;color:var(--mut);text-align:center}
-.key a{color:var(--mut)}
-dialog{border:0;border-radius:18px;padding:22px;width:min(92vw,380px);background:var(--card);color:var(--ink)}
-dialog::backdrop{background:rgba(0,0,0,.35)}
+.key{display:block;margin:22px auto 0;font:inherit;font-size:13px;color:var(--mut);background:none;border:0;text-decoration:underline;cursor:pointer}
+dialog{border:0;border-radius:22px;padding:24px;width:min(92vw,380px);font-family:inherit}
+dialog::backdrop{background:rgba(10,20,12,.35)}
+dialog h4{font-size:20px}
 dialog p{font-size:14px;color:var(--mut);margin:8px 0 14px}
-input{font:inherit;width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
-.dl{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
-@media (max-width:380px){.m .v{font-size:28px}}
+input{font:inherit;width:100%;padding:12px 14px;border-radius:12px;border:1px solid #dfe5e0;background:var(--bg)}
+.dl{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+.dl button{font:inherit;font-weight:600;border-radius:12px;border:0;padding:11px 18px;cursor:pointer;background:#eef2ef}
+.dl button.pri{background:var(--green);color:#fff}
+@media (max-width:370px){.tile .v{font-size:23px}.hi{font-size:24px}.hero{height:260px}}
 </style>
 </head>
 <body>
 <main>
  <header>
-  <h1>Умный горшок</h1>
-  <div class="st"><i class="dot" id="dot"></i><span id="st">Подключение…</span></div>
+  <img class="logo" src="logo.png" alt="q.pot">
+  <button class="bell" id="bell" aria-label="Bildirishnomalar"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><i></i></button>
  </header>
 
- <div class="grid">
-  <div class="m" id="mSoil"><div class="l">Почва</div><div class="v" id="soil">—</div></div>
-  <div class="m"><div class="l">Воздух</div><div class="v" id="temp">—</div></div>
-  <div class="m"><div class="l">Влажность</div><div class="v" id="hum">—</div></div>
- </div>
+ <h1 class="hi">Salom, Javohir 👋</h1>
+ <p class="sub">QPot-01 holati</p>
 
- <div class="rows">
-  <div class="r"><span>Настроение</span><span id="mood">—</span></div>
-  <div class="r"><span>Последний полив</span><span id="last">—</span></div>
-  <div class="r" id="rowBat" hidden><span>Аккумулятор</span><span id="bat">—</span></div>
-  <div class="r"><span>Обновлено</span><span id="ago">—</span></div>
- </div>
+ <section class="hero">
+  <img src="hero.jpg" alt="">
+  <div class="t">
+   <h2>QPot-01</h2>
+   <div class="status"><b id="dot"></b><span id="st">Ulanmoqda…</span></div>
+   <p class="mood" id="mood"></p>
+  </div>
+ </section>
 
- <h2>Полив</h2>
- <div class="ctl">
-  <button class="pri" id="water" disabled>Полить</button>
-  <div class="sec"><button id="minus" aria-label="Меньше">−</button><b id="sec">4 с</b><button id="plus" aria-label="Больше">+</button></div>
- </div>
- <div class="sw"><span>Автополив</span><button class="tg" id="auto" role="switch" aria-checked="false" aria-label="Автополив" disabled></button></div>
+ <section class="tiles">
+  <div class="tile" id="tSoil">
+   <svg viewBox="0 0 24 24" fill="none" stroke="#1f6b2a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7S5.5 9.6 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 9.6 12 2.7 12 2.7z"/><path d="M9.5 16.5c0-2.5 2-4.5 5-4.5 0 3-2 5-4.5 5"/><path d="M9.5 17.5l2.5-2.5"/></svg>
+   <div class="l">Tuproq<br>namligi</div><div class="v" id="soil">—</div>
+  </div>
+  <div class="tile">
+   <svg viewBox="0 0 24 24" fill="none" stroke="#f07a2b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.8V4.5a2.5 2.5 0 0 0-5 0v10.3a4.5 4.5 0 1 0 5 0z"/><circle cx="11.5" cy="18" r="1.6" fill="#f07a2b"/><path d="M11.5 16.4V9"/><path d="M17 5h2M17 8h2M17 11h2"/></svg>
+   <div class="l">Harorat</div><div class="v" id="temp">—</div>
+  </div>
+  <div class="tile">
+   <svg viewBox="0 0 24 24"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8cc4ff"/><stop offset="1" stop-color="#3d8ef0"/></linearGradient></defs><path d="M12 2.7S5.5 9.6 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 9.6 12 2.7 12 2.7z" fill="url(#g)"/><path d="M9 14.5a3 3 0 0 0 2.2 3" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity=".8"/></svg>
+   <div class="l">Havo<br>namligi</div><div class="v" id="hum">—</div>
+  </div>
+ </section>
+
+ <section class="row">
+  <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="9" height="9" rx="2"/><path d="M12 9h4l3-2v8l-3-2h-4"/><path d="M6 15v4M9 15v4M4 19h7"/><circle cx="7.5" cy="10.5" r="1.5"/></svg>
+  <div class="tx"><h3>Sug‘orish</h3><p id="wSub">Nasosni qo‘lda ishga tushirish</p></div>
+  <button class="play" id="water" aria-label="Sug‘orish" disabled><svg viewBox="0 0 24 24" id="wIcon"><path d="M8 5.5v13l11-6.5z"/></svg></button>
+ </section>
+
+ <section class="row">
+  <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/><path d="M12 8.5s-2.5 2.6-2.5 4.4a2.5 2.5 0 0 0 5 0c0-1.8-2.5-4.4-2.5-4.4z"/></svg>
+  <div class="tx"><h3>Avto sug‘orish</h3><p id="aSub">Tuproq quriganda</p></div>
+  <button class="tg" id="auto" role="switch" aria-checked="false" aria-label="Avto sug‘orish" disabled></button>
+ </section>
+
  <p class="note" id="note"></p>
-
- <p class="key"><a href="#" id="keyLink">Ключ управления</a></p>
+ <button class="key" id="keyLink">Boshqaruv kaliti</button>
 </main>
 
 <dialog id="dlg">
  <form method="dialog">
-  <b>Ключ управления</b>
-  <p>Команды подписываются ключом DEVICE_TOKEN из secrets.h. Ключ хранится только в этом браузере.</p>
+  <h4>Boshqaruv kaliti</h4>
+  <p>Buyruqlar DEVICE_TOKEN kaliti bilan imzolanadi. Kalit faqat shu brauzerda saqlanadi.</p>
   <input id="keyIn" autocomplete="off" spellcheck="false" placeholder="DEVICE_TOKEN">
-  <div class="dl"><button value="cancel">Отмена</button><button class="pri" value="ok" style="flex:0">Сохранить</button></div>
+  <div class="dl"><button value="cancel">Bekor</button><button class="pri" value="ok">Saqlash</button></div>
  </form>
 </dialog>
 
@@ -98,46 +129,38 @@ input{font:inherit;width:100%;padding:12px;border-radius:10px;border:1px solid v
 const C = window.POT_CONFIG;
 const T = s => C.topic + "/" + s;
 const $ = id => document.getElementById(id);
-const MOODS = {HAPPY:"Всё хорошо",LOVE:"Доволен поливом",NEUTRAL:"Скоро полив",THIRSTY:"Хочет пить",DRINKING:"Пьёт",
-  TOO_WET:"Слишком мокро",HOT:"Жарко",COLD:"Холодно",DRY_AIR:"Сухой воздух",ERROR:"Ошибка датчика",HELLO:"Привет",
-  DARK:"Темно",TOO_BRIGHT:"Слишком ярко",TANK_EMPTY:"Нет воды",SLEEP:"Спит"};
+const MOODS = {HAPPY:"Hammasi joyida 😊",LOVE:"Sug‘orildi, xursand 💚",NEUTRAL:"Tez orada suv kerak",THIRSTY:"Suv ichgisi kelyapti 💧",
+  DRINKING:"Suv ichyapti",TOO_WET:"Juda nam",HOT:"Juda issiq",COLD:"Sovuq",DRY_AIR:"Havo quruq",ERROR:"Datchik xatosi",
+  HELLO:"Salom!",DARK:"Qorong‘i",TOO_BRIGHT:"Juda yorug‘",TANK_EMPTY:"Idishda suv yo‘q",SLEEP:"Uxlayapti"};
+const PLAY = '<path d="M8 5.5v13l11-6.5z"/>', STOP = '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>';
 
-let st = {}, sensor = {}, online = null, connected = false, lastMsg = 0, sec = 4, pending = null;
+let st = {}, sensor = {}, online = null, connected = false, pending = null;
 
-function val(v, unit, digits = 0) {
-  return v == null ? "—" : `${Number(v).toFixed(digits)}<small>${unit}</small>`;
-}
-function agoText(s) {
-  if (s == null) return "ещё не было";
-  if (s < 60) return "только что";
-  const m = Math.round(s / 60);
-  return m < 60 ? `${m} мин назад` : `${Math.floor(m / 60)} ч ${m % 60} мин назад`;
-}
+const num = (v, unit, d = 0) => v == null ? "—" : Number(v).toFixed(d) + unit;
+
 function render() {
   const live = connected && online === true;
-  $("dot").className = "dot " + (live ? "ok" : connected && online === false ? "bad" : "");
-  $("st").textContent = !connected ? "Нет связи с брокером" : online === false ? "Горшок не в сети" : online ? "В сети" : "Ожидание данных…";
+  $("dot").className = live ? "ok" : connected && online === false ? "bad" : "";
+  $("st").textContent = !connected ? "Brokerga ulanmagan" : online === false ? "Ulanmagan" : online ? "Ulangan" : "Kutilmoqda…";
+  $("mood").textContent = live && st.mood ? (MOODS[st.mood] || st.mood) : "";
 
-  $("soil").innerHTML = val(sensor.soil, "%");
-  $("temp").innerHTML = val(sensor.temperature, "°", 1);
-  $("hum").innerHTML = val(sensor.humidity, "%");
-  $("mSoil").classList.toggle("low", sensor.soil != null && st.threshold != null && sensor.soil < st.threshold);
-  $("rowBat").hidden = sensor.battery == null;
-  $("bat").textContent = sensor.battery == null ? "—" : sensor.battery + " %";
+  $("soil").textContent = num(sensor.soil, "%");
+  $("temp").textContent = num(sensor.temperature, "°C", 1);
+  $("hum").textContent = num(sensor.humidity, "%");
+  const low = sensor.soil != null && st.threshold != null && sensor.soil < st.threshold;
+  $("tSoil").classList.toggle("low", low);
+  $("bell").classList.toggle("on", (connected && online === false) || low || st.mood === "TANK_EMPTY");
 
-  $("mood").textContent = st.mood ? (MOODS[st.mood] || st.mood) : "—";
-  $("last").textContent = st.pumping ? "идёт сейчас" : st.waterCount == null ? "—" : agoText(st.lastWateredS);
-  $("ago").textContent = lastMsg ? agoText((Date.now() - lastMsg) / 1000) : "—";
-
-  const canPump = live && st.pumpAvailable;
-  $("water").disabled = !canPump;
-  $("water").textContent = st.pumping ? "Остановить" : "Полить";
+  $("water").disabled = !(live && st.pumpAvailable);
+  $("wIcon").innerHTML = st.pumping ? STOP : PLAY;
+  $("wSub").textContent = st.pumping ? "Sug‘orilmoqda…"
+    : live && st.pumpAvailable === false ? "Nasos ulanmagan"
+    : `Nasosni qo‘lda ishga tushirish${st.pumpSeconds ? " · " + st.pumpSeconds + " s" : ""}`;
   $("auto").disabled = !live;
   $("auto").setAttribute("aria-checked", st.auto ? "true" : "false");
-  if (!pending) note(live && st.pumpAvailable === false ? "Насос не подключён к горшку" : "");
+  $("aSub").textContent = st.threshold != null ? `Tuproq ${st.threshold}% dan past bo‘lsa` : "Tuproq quriganda";
 }
 function note(t, err) { $("note").textContent = t; $("note").className = "note" + (err ? " err" : ""); }
-
 
 const client = mqtt.connect(C.url, {
   username: C.user, password: C.pass, clientId: "web-" + Math.random().toString(16).slice(2, 10),
@@ -147,17 +170,14 @@ client.on("connect", () => { connected = true; client.subscribe(T("#")); render(
 client.on("close", () => { connected = false; render(); });
 client.on("message", (topic, buf) => {
   const s = buf.toString();
-  lastMsg = Date.now();
   if (topic === T("status")) online = s === "online";
   else if (topic === T("sensor")) { try { sensor = JSON.parse(s); } catch {} }
   else if (topic === T("state")) {
     try { st = JSON.parse(s); } catch {}
-    if (pending) { clearTimeout(pending); pending = null; note("Готово"); setTimeout(() => !pending && render(), 1500); }
+    if (pending) { clearTimeout(pending); pending = null; note("Bajarildi ✓"); setTimeout(() => !pending && note(""), 2000); }
   }
   render();
 });
-setInterval(render, 10000);
-
 
 const enc = new TextEncoder();
 async function sign(msg) {
@@ -166,13 +186,13 @@ async function sign(msg) {
   return [...new Uint8Array(sig)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
 async function send(cmd, text) {
-  if (!localStorage.potKey) { if (!(await askKey())) return; }
+  if (!localStorage.potKey && !(await askKey())) return;
   const ts = Date.now();
   const str = cmd.action === "water" ? `water:${cmd.seconds}:${ts}` : cmd.action === "auto" ? `auto:${cmd.on ? 1 : 0}:${ts}` : `stop:${ts}`;
   client.publish(T("cmd"), JSON.stringify({...cmd, ts, sig: await sign(str)}), {qos: 1});
   note(text);
   clearTimeout(pending);
-  pending = setTimeout(() => { pending = null; note("Горшок не ответил. Проверьте ключ управления.", true); }, 6000);
+  pending = setTimeout(() => { pending = null; note("Javob kelmadi. Boshqaruv kalitini tekshiring.", true); }, 6000);
 }
 function askKey() {
   return new Promise(res => {
@@ -185,11 +205,14 @@ function askKey() {
   });
 }
 
-$("water").onclick = () => st.pumping ? send({action: "stop"}, "Останавливаю…") : send({action: "water", seconds: sec}, `Полив ${sec} с…`);
-$("auto").onclick = () => send({action: "auto", on: !st.auto}, st.auto ? "Выключаю автополив…" : "Включаю автополив…");
-$("minus").onclick = () => { sec = Math.max(1, sec - 1); $("sec").textContent = sec + " с"; };
-$("plus").onclick = () => { sec = Math.min(C.maxSeconds || 20, sec + 1); $("sec").textContent = sec + " с"; };
-$("keyLink").onclick = e => { e.preventDefault(); askKey(); };
+$("water").onclick = () => st.pumping ? send({action: "stop"}, "To‘xtatilmoqda…")
+  : send({action: "water", seconds: Math.min(st.pumpSeconds || 4, C.maxSeconds || 20)}, "Sug‘orish boshlandi…");
+$("auto").onclick = () => send({action: "auto", on: !st.auto}, st.auto ? "Avto sug‘orish o‘chirilmoqda…" : "Avto sug‘orish yoqilmoqda…");
+$("keyLink").onclick = () => askKey();
+$("bell").onclick = () => note(
+  connected && online === false ? "Gorshok tarmoqda emas" :
+  st.mood === "TANK_EMPTY" ? "Idishga suv quying" :
+  $("tSoil").classList.contains("low") ? "Tuproq quruq — sug‘orish kerak" : "Yangi bildirishnomalar yo‘q");
 render();
 </script>
 </body>
