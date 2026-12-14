@@ -3,100 +3,138 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#eaf3ec">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="q.pot">
+<link rel="apple-touch-icon" href="pot.png">
 <title>q.pot</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#eaf3ec;--ink:#13201a;--mut:#7a8a80;--g1:#3a9a5c;--g2:#1f6b3a;--deep:#174d2b;--bad:#e5533d;--warn:#ffd36b;--m:16px;--r:30px}
-*{box-sizing:border-box;margin:0}
-body{background:var(--bg);color:var(--ink);font-family:Outfit,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh;overflow-x:hidden}
-main{max-width:430px;margin:0 auto;padding:calc(10px + env(safe-area-inset-top)) var(--m) calc(28px + env(safe-area-inset-bottom))}
-header{height:56px;display:flex;align-items:center}
-.logo{height:30px;display:block}
+/* Apple HIG: системные цвета iOS (светлая / тёмная тема) */
+:root{
+ --bg:#f2f2f7;--cell:#fff;--label:#000;--label2:rgba(60,60,67,.6);--label3:rgba(60,60,67,.3);
+ --sep:rgba(60,60,67,.29);--fill:rgba(120,120,128,.16);
+ --green:#248a3d;--switch:#34c759;--red:#d70015;--orange:#c93400;
+ --hero1:#1f7a3d;--hero2:#145a2c;
+ --m:16px;--r:10px}
+@media (prefers-color-scheme:dark){:root{
+ --bg:#000;--cell:#1c1c1e;--label:#fff;--label2:rgba(235,235,245,.6);--label3:rgba(235,235,245,.3);
+ --sep:rgba(84,84,88,.65);--fill:rgba(120,120,128,.32);
+ --green:#30d158;--switch:#30d158;--red:#ff6961;--orange:#ffb340;--hero1:#1c6b37;--hero2:#0f3f20}}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--label);font:17px/22px -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;letter-spacing:-.41px;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+main{max-width:430px;margin:0 auto;padding:env(safe-area-inset-top) calc(var(--m) + env(safe-area-inset-right)) calc(34px + env(safe-area-inset-bottom)) calc(var(--m) + env(safe-area-inset-left))}
 
-.hero{position:relative;margin-top:24px;height:330px;border-radius:var(--r);background:radial-gradient(120% 90% at 0% 100%,#4fb06f 0%,transparent 60%),linear-gradient(160deg,var(--g1),var(--g2));color:#fff;box-shadow:0 18px 40px rgba(31,107,58,.28)}
-.hero::after{content:"";position:absolute;left:-40px;bottom:-60px;width:260px;height:260px;border-radius:50%;background:rgba(255,255,255,.07)}
-.hero img{position:absolute;z-index:1;left:-26px;bottom:-6px;width:72%;height:auto;filter:drop-shadow(0 18px 20px rgba(0,30,10,.35))}
-.side{position:absolute;z-index:2;top:22px;right:20px;bottom:22px;width:42%;display:flex;flex-direction:column}
-.side h1{font-size:28px;line-height:32px;font-weight:700;letter-spacing:-.01em}
-.pill{align-self:flex-start;display:inline-flex;align-items:center;gap:7px;margin-top:8px;padding:5px 11px 5px 9px;border-radius:99px;background:rgba(255,255,255,.16);font-size:13px;font-weight:500}
-.pill b{width:8px;height:8px;border-radius:50%;background:#cfd8d2}
-.pill b.ok{background:#7dff9e;box-shadow:0 0 0 3px rgba(125,255,158,.25)}.pill b.bad{background:#ff8a7a}
-.stats{margin-top:auto;display:flex;flex-direction:column;gap:14px}
-.stat .v{font-size:34px;line-height:36px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.stat .v small{font-size:18px;font-weight:600;margin-left:2px;vertical-align:top;line-height:24px;opacity:.9}
-.stat .l{font-size:13px;opacity:.8}
-.stat.low .v{color:var(--warn)}
+/* Навигационная панель 44 pt + Large Title 34/41 */
+nav{height:44px;display:flex;align-items:center}
+nav img{height:24px;display:block}
+.title{padding-top:4px}
+.title h1{font-size:34px;line-height:41px;font-weight:700;letter-spacing:.37px}
+.status{display:flex;align-items:center;gap:6px;margin-top:2px;font-size:15px;line-height:20px;letter-spacing:-.24px;color:var(--label2)}
+.status b{width:8px;height:8px;border-radius:50%;background:var(--label3)}
+.status b.ok{background:var(--switch)}.status b.bad{background:var(--red)}
 
-.sheet{margin-top:14px;background:#fff;border-radius:var(--r);padding:6px 20px;box-shadow:0 10px 30px rgba(20,60,35,.07)}
-.alert{display:none;gap:12px;align-items:center;padding:16px 0;border-bottom:.5px solid rgba(19,32,26,.1);font-weight:600;font-size:15px;line-height:20px}
-.alert::before{content:"";width:3px;align-self:stretch;border-radius:2px;background:var(--g1)}
-.alert.show{display:flex}
-.alert.err{color:var(--bad);cursor:pointer}.alert.err::before{background:var(--bad)}
-.row{display:flex;align-items:center;gap:14px;min-height:80px;padding:14px 0}
-.row+.row{border-top:.5px solid rgba(19,32,26,.1)}
+/* Карточка-виджет: фото + показатели */
+.hero{position:relative;margin-top:16px;height:300px;border-radius:22px;background:linear-gradient(160deg,var(--hero1),var(--hero2));color:#fff;overflow:hidden}
+.hero img{position:absolute;left:-22px;bottom:-4px;width:70%;height:auto;filter:drop-shadow(0 12px 16px rgba(0,0,0,.3))}
+.stats{position:absolute;top:20px;right:20px;bottom:20px;width:40%;display:flex;flex-direction:column;justify-content:space-between}
+.stat .v{font-family:ui-rounded,"SF Pro Rounded",-apple-system,sans-serif;font-size:34px;line-height:41px;font-weight:700;letter-spacing:0;font-variant-numeric:tabular-nums}
+.stat .v small{font-size:20px;font-weight:600;margin-left:1px}
+.stat .l{font-size:13px;line-height:18px;letter-spacing:-.08px;color:rgba(255,255,255,.85)}
+.stat.low .v{color:#ffd60a}
+
+/* Уведомление (инлайн-баннер) */
+.banner{display:none;align-items:flex-start;gap:10px;margin-top:16px;padding:12px 16px;border-radius:var(--r);background:var(--cell);font-size:15px;line-height:20px;letter-spacing:-.24px}
+.banner.show{display:flex}
+.banner svg{width:20px;height:20px;flex:none;margin-top:0;fill:var(--orange)}
+.banner.ok svg{fill:var(--green)}
+.banner.err{color:var(--red);cursor:pointer}.banner.err svg{fill:var(--red)}
+
+/* Сгруппированный список (inset grouped) */
+.hdr{margin:28px 16px 7px;font-size:13px;line-height:18px;letter-spacing:-.08px;color:var(--label2);text-transform:uppercase}
+.list{background:var(--cell);border-radius:var(--r);overflow:hidden}
+.row{position:relative;display:flex;align-items:center;gap:12px;min-height:44px;padding:11px 16px}
+.row+.row::before{content:"";position:absolute;top:0;left:16px;right:0;border-top:.5px solid var(--sep)}
 .row .tx{flex:1;min-width:0}
-.row h3{font-size:18px;line-height:22px;font-weight:600}
-.row p{margin-top:2px;font-size:14px;line-height:18px;color:var(--mut)}
-.play{width:56px;height:56px;flex:none;border-radius:50%;border:0;background:var(--g2);display:grid;place-items:center;cursor:pointer;box-shadow:0 8px 18px rgba(31,107,58,.35);transition:transform .15s,opacity .2s}
-.play:active{transform:scale(.94)}
-.play:disabled{opacity:.3;box-shadow:none;cursor:default}
-.play svg{width:22px;height:22px;fill:#fff}
-.tg{position:relative;width:51px;height:31px;flex:none;border-radius:16px;background:#dde6e0;border:0;padding:0;cursor:pointer;transition:background .2s}
-.tg::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.18);transition:transform .2s}
-.tg[aria-checked=true]{background:var(--g2)}
-.tg[aria-checked=true]::after{transform:translateX(20px)}
-.tg:disabled{opacity:.4;cursor:default}
+.row .s{font-size:15px;line-height:20px;letter-spacing:-.24px;color:var(--label2)}
+.ftr{margin:7px 16px 0;font-size:13px;line-height:18px;letter-spacing:-.08px;color:var(--label2)}
 
-dialog{border:0;border-radius:24px;padding:24px;width:min(92vw,380px);font-family:inherit}
-dialog::backdrop{background:rgba(10,30,18,.4)}
-dialog h4{font-size:20px}
-dialog p{font-size:14px;color:var(--mut);margin:8px 0 14px}
-input{font:inherit;width:100%;padding:12px 14px;border-radius:12px;border:1px solid #dde6e0;background:var(--bg)}
-.dl{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
-.dl button{font:inherit;font-weight:600;border-radius:12px;border:0;padding:11px 18px;cursor:pointer;background:#eef3ef}
-.dl button.pri{background:var(--g2);color:#fff}
-@media (max-width:370px){:root{--m:12px}.hero{height:310px}.stat .v{font-size:28px;line-height:30px}.side h1{font-size:24px}}
+/* Кнопка: filled capsule, зона нажатия >= 44 pt */
+.btn{position:relative;flex:none;min-width:96px;height:34px;padding:0 16px;border:0;border-radius:17px;background:var(--green);color:#fff;font:600 15px/20px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;letter-spacing:-.24px;cursor:pointer}
+.btn::after{content:"";position:absolute;inset:-5px -4px}
+.btn:active{opacity:.6}
+.btn.stop{background:var(--red)}
+.btn:disabled{background:var(--fill);color:var(--label3);cursor:default}
+
+/* Переключатель iOS 51x31 */
+.tg{position:relative;width:51px;height:31px;flex:none;border-radius:16px;background:var(--fill);border:0;padding:0;cursor:pointer;transition:background .25s}
+.tg::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 3px 1px rgba(0,0,0,.06);transition:transform .25s}
+.tg[aria-checked=true]{background:var(--switch)}
+.tg[aria-checked=true]::after{transform:translateX(20px)}
+.tg:disabled{opacity:.5;cursor:default}
+
+/* Системный алерт (UIAlertController) */
+dialog{border:0;padding:0;width:270px;border-radius:14px;background:rgba(242,242,247,.92);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);color:var(--label);font-family:inherit;text-align:center;overflow:hidden}
+@media (prefers-color-scheme:dark){dialog{background:rgba(37,37,37,.92)}}
+dialog::backdrop{background:rgba(0,0,0,.2)}
+dialog .in{padding:19px 16px 15px}
+dialog h4{font-size:17px;line-height:22px;font-weight:600}
+dialog p{margin-top:2px;font-size:13px;line-height:18px;letter-spacing:-.08px}
+dialog input{margin-top:14px;width:100%;height:30px;padding:0 7px;border-radius:7px;border:.5px solid var(--sep);background:var(--cell);color:var(--label);font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.dl{display:flex;border-top:.5px solid var(--sep)}
+.dl button{flex:1;height:44px;border:0;background:none;font:17px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--green);cursor:pointer}
+.dl button+button{border-left:.5px solid var(--sep);font-weight:600}
+.dl button:active{background:var(--fill)}
+
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (max-width:359px){:root{--m:12px}.hero{height:270px}.stat .v{font-size:28px;line-height:34px}}
 </style>
 </head>
 <body>
 <main>
- <header><img class="logo" src="logo.png" alt="q.pot"></header>
+ <nav><picture><source srcset="logo-dark.png" media="(prefers-color-scheme: dark)"><img src="logo.png" alt="q.pot"></picture></nav>
 
- <section class="hero">
-  <img src="pot.png" alt="QPot-01">
-  <div class="side">
-   <h1>QPot-01</h1>
-   <span class="pill"><b id="dot"></b><span id="st">Ulanmoqda…</span></span>
-   <div class="stats">
-    <div class="stat" id="tSoil"><div class="v" id="soil">—</div><div class="l" id="soilL">Tuproq namligi</div></div>
-    <div class="stat"><div class="v" id="temp">—</div><div class="l">Harorat</div></div>
-    <div class="stat"><div class="v" id="hum">—</div><div class="l">Havo namligi</div></div>
-   </div>
+ <header class="title">
+  <h1>QPot-01</h1>
+  <div class="status"><b id="dot"></b><span id="st">Ulanmoqda…</span></div>
+ </header>
+
+ <section class="hero" aria-label="Ko‘rsatkichlar">
+  <img src="pot.png" alt="">
+  <div class="stats">
+   <div class="stat" id="tSoil"><div class="v" id="soil">—</div><div class="l" id="soilL">Tuproq namligi</div></div>
+   <div class="stat"><div class="v" id="temp">—</div><div class="l">Harorat</div></div>
+   <div class="stat"><div class="v" id="hum">—</div><div class="l">Havo namligi</div></div>
   </div>
  </section>
 
- <section class="sheet">
-  <div class="alert" id="note"></div>
+ <div class="banner" id="note" role="status" aria-live="polite"></div>
+
+ <h2 class="hdr">Sug‘orish</h2>
+ <section class="list">
   <div class="row">
-   <div class="tx"><h3>Sug‘orish</h3><p id="wSub">Qo‘lda ishga tushirish</p></div>
-   <button class="play" id="water" aria-label="Sug‘orish" disabled><svg viewBox="0 0 24 24" id="wIcon"><path d="M8 5.5v13l11-6.5z"/></svg></button>
+   <div class="tx"><div>Hozir sug‘orish</div><div class="s" id="wSub">—</div></div>
+   <button class="btn" id="water" disabled>Boshlash</button>
   </div>
   <div class="row">
-   <div class="tx"><h3>Avto sug‘orish</h3><p id="aSub">Tuproq quriganda</p></div>
+   <div class="tx"><div>Avto sug‘orish</div></div>
    <button class="tg" id="auto" role="switch" aria-checked="false" aria-label="Avto sug‘orish" disabled></button>
   </div>
  </section>
+ <p class="ftr" id="aSub">Tuproq quriganda gorshok o‘zi sug‘oradi.</p>
 </main>
 
 <dialog id="dlg">
  <form method="dialog">
-  <h4>Boshqaruv kaliti</h4>
-  <p>Buyruqlar DEVICE_TOKEN kaliti bilan imzolanadi. Kalit faqat shu brauzerda saqlanadi.</p>
-  <input id="keyIn" autocomplete="off" spellcheck="false" placeholder="DEVICE_TOKEN">
-  <div class="dl"><button value="cancel">Bekor</button><button class="pri" value="ok">Saqlash</button></div>
+  <div class="in">
+   <h4>Boshqaruv kaliti</h4>
+   <p>DEVICE_TOKEN ni kiriting. U faqat shu qurilmada saqlanadi.</p>
+   <input id="keyIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="DEVICE_TOKEN">
+  </div>
+  <div class="dl"><button value="cancel">Bekor</button><button value="ok">Saqlash</button></div>
  </form>
 </dialog>
 
@@ -106,7 +144,7 @@ input{font:inherit;width:100%;padding:12px 14px;border-radius:12px;border:1px so
 const C = window.POT_CONFIG;
 const T = s => C.topic + "/" + s;
 const $ = id => document.getElementById(id);
-const PLAY = '<path d="M8 5.5v13l11-6.5z"/>', STOP = '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>';
+const ICO = {warn:'<path d="M10 1.7 19.2 18H.8zM9 7v5h2V7zm0 6.5v2h2v-2z"/>',ok:'<path d="M10 1a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm-1.2 13L4.6 9.8l1.4-1.4 2.8 2.8 5.2-5.2 1.4 1.4z"/>'};
 
 let st = {}, sensor = {}, online = null, connected = false, pending = null;
 
@@ -124,20 +162,26 @@ function render() {
   $("tSoil").classList.toggle("low", low);
   $("soilL").textContent = low ? "Suv kerak!" : "Tuproq namligi";
   const TANK = "Idishga suv quying!";
-  if (st.mood === "TANK_EMPTY" && !pending && !$("note").textContent) note(TANK);
-  else if (st.mood !== "TANK_EMPTY" && $("note").textContent === TANK) note("");
+  if (st.mood === "TANK_EMPTY" && !pending && !$("note").dataset.t) note(TANK);
+  else if (st.mood !== "TANK_EMPTY" && $("note").dataset.t === TANK) note("");
 
   $("water").disabled = !(live && st.pumpAvailable);
-  $("wIcon").innerHTML = st.pumping ? STOP : PLAY;
+  $("water").textContent = st.pumping ? "To‘xtatish" : "Boshlash";
+  $("water").classList.toggle("stop", !!st.pumping);
   $("wSub").textContent = st.pumping ? "Sug‘orilmoqda…"
     : live && st.pumpAvailable === false ? "Nasos ulanmagan"
-    : `Qo‘lda ishga tushirish${st.pumpSeconds ? " · " + st.pumpSeconds + " s" : ""}`;
+    : st.pumpSeconds ? st.pumpSeconds + " soniya" : "—";
   $("auto").disabled = !live;
   $("auto").setAttribute("aria-checked", st.auto ? "true" : "false");
-  $("aSub").textContent = st.threshold != null ? `Tuproq ${st.threshold}% dan past bo‘lsa` : "Tuproq quriganda";
+  $("aSub").textContent = st.threshold != null ? `Tuproq namligi ${st.threshold}% dan tushganda gorshok o‘zi sug‘oradi.` : "Tuproq quriganda gorshok o‘zi sug‘oradi.";
 }
 $("note").onclick = () => $("note").classList.contains("err") && askKey().then(() => note(""));
-function note(t, err) { $("note").textContent = t; $("note").className = "alert" + (t ? " show" : "") + (err ? " err" : ""); }
+function note(t, err, ok) {
+  $("note").innerHTML = t ? `<svg viewBox="0 0 20 20" aria-hidden="true">${ok ? ICO.ok : ICO.warn}</svg><span></span>` : "";
+  if (t) $("note").lastChild.textContent = t;
+  $("note").dataset.t = t;
+  $("note").className = "banner" + (t ? " show" : "") + (err ? " err" : "") + (ok ? " ok" : "");
+}
 
 const client = mqtt.connect(C.url, {
   username: C.user, password: C.pass, clientId: "web-" + Math.random().toString(16).slice(2, 10),
@@ -151,7 +195,7 @@ client.on("message", (topic, buf) => {
   else if (topic === T("sensor")) { try { sensor = JSON.parse(s); } catch {} }
   else if (topic === T("state")) {
     try { st = JSON.parse(s); } catch {}
-    if (pending) { clearTimeout(pending); pending = null; note("Bajarildi ✓"); setTimeout(() => !pending && note(""), 2000); }
+    if (pending) { clearTimeout(pending); pending = null; note("Bajarildi", false, true); setTimeout(() => !pending && note(""), 2000); }
   }
   render();
 });
@@ -169,7 +213,7 @@ async function send(cmd, text) {
   client.publish(T("cmd"), JSON.stringify({...cmd, ts, sig: await sign(str)}), {qos: 1});
   note(text);
   clearTimeout(pending);
-  pending = setTimeout(() => { pending = null; note("Javob kelmadi — kalitni tekshirish uchun bosing", true); }, 6000);
+  pending = setTimeout(() => { pending = null; note("Gorshok javob bermadi. Kalitni tekshirish uchun bosing.", true); }, 6000);
 }
 function askKey() {
   return new Promise(res => {
