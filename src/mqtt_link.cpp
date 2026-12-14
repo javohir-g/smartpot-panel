@@ -21,6 +21,7 @@ static const char* const T_STATUS = MQTT_BASE_TOPIC "/status";
 static const char* const T_STATE  = MQTT_BASE_TOPIC "/state";
 static const char* const T_SENSOR = MQTT_BASE_TOPIC "/sensor";
 static const char* const T_CMD    = MQTT_BASE_TOPIC "/cmd";
+static const char* const T_HIST   = MQTT_BASE_TOPIC "/history";
 
 static const uint32_t RETRY_MIN_MS  = 5000;    
 static const uint32_t RETRY_MAX_MS  = 60000;   
@@ -34,6 +35,7 @@ static bool up = false, failLogged = false;
 static uint32_t lastTry = 0, retryMs = RETRY_MIN_MS, lastCheck = 0;
 static uint32_t stateAt = 0, sensorAt = 0;
 static String sentState, sentSensor, clientId;
+static uint32_t sentHistT = 0;
 static long long lastCmdTs = 0;               
 
 bool connected() { return up; }
@@ -73,12 +75,46 @@ static String buildSensor() {
 }
 
 
+// История датчиков (точка раз в HISTORY_STEP_S, до HISTORY_LEN точек):
+// {"now":<unix-время или 0>,"step":300,"ago":[сек назад...],"soil":[...],"temp":[...],"hum":[...]}
+static void addNum(String& j, float v, int dec) {
+  if (isnan(v)) { j += "null"; return; }
+  char b[12]; snprintf(b, sizeof(b), dec ? "%.1f" : "%.0f", v); j += b;
+}
+
+static void publishHistory(bool force) {
+  int n = plant::historyCount();
+  if (!n) return;
+  uint32_t newest = plant::history(n - 1).t;
+  if (!force && newest == sentHistT) return;
+  uint32_t upS = millis() / 1000;
+  String j; j.reserve(64 + n * 24);
+  j += "{\"now\":"; j += weather::timeOk() ? (uint32_t)time(nullptr) : 0;
+  j += ",\"step\":"; j += HISTORY_STEP_S;
+  const char* keys[] = {"ago", "soil", "temp", "hum"};
+  for (int k = 0; k < 4; k++) {
+    j += ",\""; j += keys[k]; j += "\":[";
+    for (int i = 0; i < n; i++) {
+      const HistPoint& p = plant::history(i);
+      if (i) j += ',';
+      if (k == 0) j += upS - p.t;
+      else addNum(j, k == 1 ? p.soil : k == 2 ? p.temp : p.hum, k == 2 ? 1 : 0);
+    }
+    j += "]";
+  }
+  j += "}";
+  // Потоковая отправка: буфер PubSubClient маленький, а история ~7 КБ
+  if (mq.beginPublish(T_HIST, j.length(), true) && mq.print(j) == j.length() && mq.endPublish()) sentHistT = newest;
+  else Serial.println("[mqtt] не удалось отправить историю");
+}
+
 static void report(bool force) {
   uint32_t now = millis();
   String s = buildState();
   if (force || s != sentState || now - stateAt > HEARTBEAT_MS) { publish(T_STATE, s); sentState = s; stateAt = now; }
   s = buildSensor();
   if (force || s != sentSensor || now - sensorAt > HEARTBEAT_MS) { publish(T_SENSOR, s); sentSensor = s; sensorAt = now; }
+  publishHistory(force);
 }
 
 

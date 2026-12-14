@@ -88,6 +88,7 @@ ESP32-C3 Super Mini с цветным экраном, на котором све
 | `<base>/status` | горшок → все | `online` / `offline` (retained, `offline` — last will) |
 | `<base>/state` | горшок → все | `{"mood":"HAPPY","pumping":false,"auto":true,"threshold":35,"pumpSeconds":4,"pumpAvailable":true,"waterCount":3,"lastWateredS":1200}` (retained) |
 | `<base>/sensor` | горшок → все | `{"soil":45,"temperature":23.4,"humidity":50,"battery":76}`, `null` — датчика нет (retained) |
+| `<base>/history` | горшок → все | история за 24 ч, точка раз в 5 мин: `{"now":<unix>,"step":300,"ago":[сек назад…],"soil":[…],"temp":[…],"hum":[…]}` (retained, обновляется каждые 5 мин) |
 | `<base>/cmd` | сервер → горшок | подписанные команды, см. ниже |
 
 `state` и `sensor` отправляются при изменении и раз в минуту.
