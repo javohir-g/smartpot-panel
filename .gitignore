@@ -3,3 +3,4 @@
 include/secrets.h
 webpanel/.git/
 __pycache__/
+phone-uploads/

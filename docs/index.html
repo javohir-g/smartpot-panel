@@ -3,201 +3,203 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#141414">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="q.pot">
 <link rel="apple-touch-icon" href="pot.png">
 <title>q.pot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
-/* Apple HIG: системные цвета iOS (светлая / тёмная тема) */
 :root{
- --c-soil:#248a3d;--c-temp:#ff9500;--c-hum:#007aff;
- --bg:#f2f2f7;--cell:#fff;--label:#000;--label2:rgba(60,60,67,.6);--label3:rgba(60,60,67,.3);
- --sep:rgba(60,60,67,.29);--fill:rgba(120,120,128,.16);
- --green:#248a3d;--switch:#34c759;--red:#d70015;--orange:#c93400;
- --hero1:#1f7a3d;--hero2:#145a2c;
- --m:16px;--r:10px}
-@media (prefers-color-scheme:dark){:root{
- --bg:#000;--cell:#1c1c1e;--label:#fff;--label2:rgba(235,235,245,.6);--label3:rgba(235,235,245,.3);
- --sep:rgba(84,84,88,.65);--fill:rgba(120,120,128,.32);
- --green:#30d158;--switch:#30d158;--c-soil:#30d158;--c-temp:#ff9f0a;--c-hum:#0a84ff;--red:#ff6961;--orange:#ffb340;--hero1:#1c6b37;--hero2:#0f3f20}}
+ --bg:#141414;--cell:#202020;--label:#fff;--label2:rgba(255,255,255,.55);--label3:rgba(255,255,255,.3);--sep:rgba(255,255,255,.12);--fill:rgba(255,255,255,.1);
+ --lime:#d4ff5c;--lav:#d3d2ff;--paper:#f1f1ef;--ink:#141414;--red:#ff6b5a;
+ --c-soil:#d4ff5c;--c-temp:#ffb86b;--c-hum:#b9b8ff;--green:#d4ff5c;
+ --m:16px;--r:28px}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%}
-body{background:var(--bg);color:var(--label);font:17px/22px -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;letter-spacing:-.41px;-webkit-font-smoothing:antialiased;overflow-x:hidden}
-main{max-width:430px;margin:0 auto;padding:env(safe-area-inset-top) calc(var(--m) + env(safe-area-inset-right)) calc(34px + env(safe-area-inset-bottom)) calc(var(--m) + env(safe-area-inset-left))}
+body{background:var(--bg);color:var(--label);font:16px/1.35 Outfit,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+button{font-family:inherit}
+main,.detail{max-width:430px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) var(--m) calc(32px + env(safe-area-inset-bottom))}
 
-/* Навигационная панель 44 pt + Large Title 34/41 */
-nav{height:44px;display:flex;align-items:center}
-nav img{height:24px;display:block}
-.title{padding-top:4px}
-.title h1{font-size:34px;line-height:41px;font-weight:700;letter-spacing:.37px}
-.status{display:flex;align-items:center;gap:6px;margin-top:2px;font-size:15px;line-height:20px;letter-spacing:-.24px;color:var(--label2)}
-.status b{width:8px;height:8px;border-radius:50%;background:var(--label3)}
-.status b.ok{background:var(--switch)}.status b.bad{background:var(--red)}
+/* Шапка */
+.top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.top h1{font-size:34px;line-height:36px;font-weight:800;letter-spacing:-.5px}
+.top h1 span{display:block;color:var(--lime)}
+.top p{margin-top:8px;font-size:13px;color:var(--label2)}
+.sq{width:48px;height:48px;flex:none;border-radius:16px;border:0;background:var(--lime);display:grid;place-items:center}
+.sq img{width:36px}
 
-/* Карточка с фото */
-.hero{position:relative;margin-top:16px;height:210px;border-radius:22px;background:radial-gradient(70% 90% at 50% 100%,rgba(255,255,255,.12),transparent 70%),linear-gradient(160deg,var(--hero1),var(--hero2));overflow:hidden}
-.hero img{position:absolute;left:50%;bottom:-6px;height:112%;transform:translateX(-50%);filter:drop-shadow(0 12px 16px rgba(0,0,0,.3))}
+/* Статус-полоса как поле поиска */
+.bar{display:flex;align-items:center;gap:10px;margin-top:20px;height:52px;padding:0 6px 0 18px;border-radius:18px;background:var(--lime);color:var(--ink);font-weight:600}
+.bar b{width:10px;height:10px;border-radius:50%;background:#8a8a8a}
+.bar b.ok{background:#1f9d3a;box-shadow:0 0 0 4px rgba(31,157,58,.18)}.bar b.bad{background:#e0402c}
+.bar #st{flex:1}
+.bar .ico{width:40px;height:40px;border-radius:13px;background:var(--ink);display:grid;place-items:center}
+.bar .ico svg{width:20px;height:20px;stroke:var(--lime);fill:none;stroke-width:2;stroke-linecap:round}
 
-/* Уведомление (инлайн-баннер) */
-.banner{display:none;align-items:flex-start;gap:10px;margin-top:16px;padding:12px 16px;border-radius:var(--r);background:var(--cell);font-size:15px;line-height:20px;letter-spacing:-.24px}
+/* Карточка с растением и большим текстом */
+.hero{position:relative;margin-top:12px;height:300px;border-radius:var(--r);background:var(--paper);overflow:hidden;color:var(--ink)}
+.hero .w{position:absolute;top:18px;left:0;right:0;text-align:center;font-size:66px;line-height:58px;font-weight:900;letter-spacing:-2px}
+.hero .w span{display:block;color:#a3a3a3}
+.hero img{position:absolute;left:50%;bottom:-8px;height:84%;transform:translateX(-50%);filter:drop-shadow(0 14px 16px rgba(0,0,0,.25))}
+.hero .pill{position:absolute;left:16px;bottom:16px;height:44px;padding:0 18px;border-radius:22px;background:var(--ink);color:#fff;display:flex;align-items:center;font-size:18px;font-weight:600}
+.hero .circ{position:absolute;right:16px;bottom:16px;width:44px;height:44px;border-radius:50%;border:0;background:var(--ink);display:grid;place-items:center;cursor:pointer}
+.hero .circ svg{width:20px;height:20px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* Уведомление */
+.banner{display:none;align-items:center;gap:10px;margin-top:12px;padding:14px 16px;border-radius:18px;background:var(--cell);font-size:15px;font-weight:500}
 .banner.show{display:flex}
-.banner svg{width:20px;height:20px;flex:none;margin-top:0;fill:var(--orange)}
-.banner.ok svg{fill:var(--green)}
+.banner svg{width:20px;height:20px;flex:none;fill:var(--lime)}
 .banner.err{color:var(--red);cursor:pointer}.banner.err svg{fill:var(--red)}
 
-/* Сгруппированный список (inset grouped) */
-.hdr{margin:28px 16px 7px;font-size:13px;line-height:18px;letter-spacing:-.08px;color:var(--label2);text-transform:uppercase}
-.list{background:var(--cell);border-radius:var(--r);overflow:hidden}
-.row{position:relative;display:flex;align-items:center;gap:12px;min-height:44px;padding:11px 16px}
-.row+.row::before{content:"";position:absolute;top:0;left:16px;right:0;border-top:.5px solid var(--sep)}
-.row .tx{flex:1;min-width:0}
-.row .s{font-size:15px;line-height:20px;letter-spacing:-.24px;color:var(--label2)}
-.ftr{margin:7px 16px 0;font-size:13px;line-height:18px;letter-spacing:-.08px;color:var(--label2)}
+/* Плитки датчиков */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.metric{position:relative;display:flex;flex-direction:column;align-items:flex-start;min-height:168px;padding:16px;border:0;border-radius:24px;background:var(--lime);color:var(--ink);text-align:left;cursor:pointer}
+.metric:active{transform:scale(.98)}
+.metric.lav{background:var(--lav)}
+.metric.wide{grid-column:1/-1;min-height:0;flex-direction:row;align-items:center;gap:14px}
+.metric .ic{position:absolute;top:12px;right:12px;width:36px;height:36px;border-radius:50%;background:#fff;display:grid;place-items:center}
+.metric.wide .ic{position:static;order:-1;width:44px;height:44px}
+.metric .ic svg{width:18px;height:18px;fill:var(--ink)}
+.metric .nm{margin-top:auto;font-size:13px;font-weight:500;opacity:.75}
+.metric .val{font-size:34px;line-height:38px;font-weight:800;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.metric .val small{font-size:18px;font-weight:700;margin-left:1px}
+.metric .s{font-size:12px;font-weight:600;opacity:.6}
+.metric .spark{width:100%;height:30px;margin:10px 0 8px;overflow:visible}
+.metric.wide .spark{width:80px;margin:0}
+.metric.wide .txt{flex:1}
+.metric.wide .nm{margin-top:0}
+.spark path{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.metric.low .val,.metric.low .s{color:#c62a17;opacity:1}
 
-/* Строки показателей (как в «Здоровье») */
-button.row{width:100%;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;letter-spacing:inherit}
-button.row:active{background:var(--fill)}
-.row.metric{gap:12px;min-height:60px}
-.mi{width:30px;height:30px;flex:none;border-radius:7px;background:var(--c);display:grid;place-items:center}
-.mi svg{width:18px;height:18px;fill:#fff}
-.row .nm{display:block}
-.row .s{display:block}
-.spark{width:56px;height:24px;flex:none;overflow:visible}
-.spark path{fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
-.val{min-width:58px;text-align:right;font-family:ui-rounded,"SF Pro Rounded",-apple-system,sans-serif;font-size:22px;line-height:28px;font-weight:600;font-variant-numeric:tabular-nums}
-.val small{font-size:15px;font-weight:500;color:var(--label2);margin-left:1px}
-.metric.low .val,.metric.low .s{color:var(--red)}
-.chev{width:8px;height:8px;flex:none;border-right:2px solid var(--label3);border-top:2px solid var(--label3);transform:rotate(45deg);margin-left:2px}
-.chev.l{transform:rotate(-135deg);border-color:var(--green);width:11px;height:11px;margin:0 4px 0 2px}
+/* Полив */
+.water{margin-top:12px;padding:18px;border-radius:var(--r);background:var(--lime);color:var(--ink)}
+.water .t{font-size:13px;font-weight:500;opacity:.7}
+.water .row1{display:flex;align-items:center;gap:12px}
+.water .big{flex:1;font-size:28px;line-height:32px;font-weight:800}
+.btn{height:52px;min-width:140px;padding:0 22px;border:0;border-radius:18px;background:var(--ink);color:var(--lime);font-size:16px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
+.btn:active{opacity:.75}
+.btn.stop{background:#c62a17;color:#fff}
+.btn:disabled{opacity:.35;cursor:default}
+.auto{display:flex;align-items:center;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid rgba(0,0,0,.12)}
+.auto .tx{flex:1}
+.auto .tx b{display:block;font-weight:600}
+.auto .tx span{font-size:13px;opacity:.65}
+.tg{position:relative;width:54px;height:32px;flex:none;border-radius:16px;background:rgba(0,0,0,.18);border:0;padding:0;cursor:pointer;transition:background .25s}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.2);transition:transform .25s}
+.tg[aria-checked=true]{background:var(--ink)}
+.tg[aria-checked=true]::after{transform:translateX(22px);background:var(--lime)}
+.tg:disabled{opacity:.4;cursor:default}
 
-/* Экран показателя */
-.detail{max-width:430px;margin:0 auto;padding:env(safe-area-inset-top) var(--m) calc(34px + env(safe-area-inset-bottom))}
-.dnav{height:44px;display:flex;align-items:center;margin-left:-8px}
-.back{display:flex;align-items:center;height:44px;padding:0 8px;border:0;background:none;color:var(--green);font:17px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;letter-spacing:-.41px;cursor:pointer}
-.back:active{opacity:.4}
-.detail h1{font-size:34px;line-height:41px;font-weight:700;letter-spacing:.37px}
-.now{margin-top:8px;display:flex;align-items:baseline;gap:8px}
-.big{font-family:ui-rounded,"SF Pro Rounded",-apple-system,sans-serif;font-size:48px;line-height:52px;font-weight:700;font-variant-numeric:tabular-nums}
-.big small{font-size:24px;color:var(--label2);font-weight:600}
-.seg{display:flex;margin-top:16px;padding:2px;border-radius:9px;background:var(--fill)}
-.seg button{flex:1;height:32px;border:0;border-radius:7px;background:none;color:var(--label);font:500 13px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;cursor:pointer}
-.seg button[aria-selected=true]{background:var(--cell);font-weight:600;box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04)}
-.chart{position:relative;margin-top:16px;padding:12px 8px 8px;border-radius:var(--r);background:var(--cell);touch-action:pan-y}
+/* Экран графика */
+.dnav{display:flex;align-items:center;justify-content:space-between}
+.back{width:48px;height:48px;border:0;border-radius:16px;background:var(--lime);display:grid;place-items:center;cursor:pointer}
+.back svg{width:22px;height:22px;stroke:var(--ink);fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.detail h1{margin-top:18px;font-size:34px;line-height:38px;font-weight:800;letter-spacing:-.5px}
+.nowc{margin-top:14px;padding:18px;border-radius:24px;background:var(--lime);color:var(--ink);display:flex;align-items:baseline;gap:8px}
+.nowc .big{font-size:52px;line-height:54px;font-weight:900;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.nowc .big small{font-size:24px;font-weight:700}
+.nowc .s{font-weight:600;opacity:.6}
+.seg{display:flex;margin-top:12px;padding:4px;border-radius:18px;background:var(--cell)}
+.seg button{flex:1;height:40px;border:0;border-radius:14px;background:none;color:var(--label2);font-size:15px;font-weight:600;cursor:pointer}
+.seg button[aria-selected=true]{background:var(--lime);color:var(--ink)}
+.chart{position:relative;margin-top:12px;padding:14px 10px 10px;border-radius:24px;background:var(--cell);touch-action:pan-y}
 .chart svg{display:block;width:100%;height:auto;overflow:visible}
-.chart text{font:11px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;fill:var(--label2)}
-.grid{stroke:var(--sep);stroke-width:.5}
-.thr{stroke:var(--red);stroke-width:1;stroke-dasharray:4 4;opacity:.7}
-.tip{position:absolute;top:6px;transform:translateX(-50%);padding:4px 8px;border-radius:8px;background:var(--label);color:var(--bg);font-size:12px;line-height:16px;white-space:nowrap;pointer-events:none;text-align:center}
+.chart text{font:11px Outfit,-apple-system,sans-serif;fill:var(--label2)}
+.grid{stroke:var(--sep);stroke-width:.6}
+.thr{stroke:var(--red);stroke-width:1;stroke-dasharray:4 4;opacity:.8}
+.tip{position:absolute;top:6px;transform:translateX(-50%);padding:5px 10px;border-radius:10px;background:var(--lime);color:var(--ink);font-size:12px;line-height:16px;white-space:nowrap;pointer-events:none;text-align:center}
 .empty{fill:var(--label2);font-size:15px}
-.val2{font-variant-numeric:tabular-nums;color:var(--label2)}
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;padding:16px 8px;border-radius:24px;background:var(--cell);text-align:center}
+.trio .l{font-size:12px;color:var(--label2)}
+.trio .v{margin-top:2px;font-size:18px;font-weight:700;color:var(--lime);font-variant-numeric:tabular-nums}
+.ftr{margin:12px 6px 0;font-size:12px;color:var(--label2)}
 body.dv main{display:none}
-.detail .list{margin-top:16px}
 
-/* Кнопка: filled capsule, зона нажатия >= 44 pt */
-.btn{position:relative;flex:none;min-width:96px;height:34px;padding:0 16px;border:0;border-radius:17px;background:var(--green);color:#fff;font:600 15px/20px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;letter-spacing:-.24px;cursor:pointer}
-.btn::after{content:"";position:absolute;inset:-5px -4px}
-.btn:active{opacity:.6}
-.btn.stop{background:var(--red)}
-.btn:disabled{background:var(--fill);color:var(--label3);cursor:default}
-
-/* Переключатель iOS 51x31 */
-.tg{position:relative;width:51px;height:31px;flex:none;border-radius:16px;background:var(--fill);border:0;padding:0;cursor:pointer;transition:background .25s}
-.tg::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 3px 1px rgba(0,0,0,.06);transition:transform .25s}
-.tg[aria-checked=true]{background:var(--switch)}
-.tg[aria-checked=true]::after{transform:translateX(20px)}
-.tg:disabled{opacity:.5;cursor:default}
-
-/* Системный алерт (UIAlertController) */
-dialog{border:0;padding:0;width:270px;border-radius:14px;background:rgba(242,242,247,.92);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);color:var(--label);font-family:inherit;text-align:center;overflow:hidden}
-@media (prefers-color-scheme:dark){dialog{background:rgba(37,37,37,.92)}}
-dialog::backdrop{background:rgba(0,0,0,.2)}
-dialog .in{padding:19px 16px 15px}
-dialog h4{font-size:17px;line-height:22px;font-weight:600}
-dialog p{margin-top:2px;font-size:13px;line-height:18px;letter-spacing:-.08px}
-dialog input{margin-top:14px;width:100%;height:30px;padding:0 7px;border-radius:7px;border:.5px solid var(--sep);background:var(--cell);color:var(--label);font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-.dl{display:flex;border-top:.5px solid var(--sep)}
-.dl button{flex:1;height:44px;border:0;background:none;font:17px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--green);cursor:pointer}
-.dl button+button{border-left:.5px solid var(--sep);font-weight:600}
-.dl button:active{background:var(--fill)}
-
+/* Окно ключа */
+dialog{border:0;padding:22px;width:min(90vw,340px);border-radius:24px;background:var(--cell);color:var(--label);font-family:inherit}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h4{font-size:20px;font-weight:700}
+dialog p{margin-top:6px;font-size:14px;color:var(--label2)}
+dialog input{margin-top:14px;width:100%;height:48px;padding:0 14px;border-radius:14px;border:0;background:var(--bg);color:#fff;font:15px Outfit,sans-serif}
+.dl{display:flex;gap:10px;margin-top:16px}
+.dl button{flex:1;height:48px;border:0;border-radius:14px;background:var(--fill);color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+.dl button+button{background:var(--lime);color:var(--ink)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-@media (max-width:359px){:root{--m:12px}.hero{height:180px}.spark{display:none}}
+@media (max-width:359px){:root{--m:12px}.top h1{font-size:28px;line-height:30px}.hero .w{font-size:52px;line-height:46px}.metric .val{font-size:28px}}
 </style>
 </head>
 <body>
 <main>
- <nav><picture><source srcset="logo-dark.png" media="(prefers-color-scheme: dark)"><img src="logo.png" alt="q.pot"></picture></nav>
+ <div class="top">
+  <div><h1>Mening<span>gorshogim!</span></h1><p>QPot-01 · aqlli gorshok</p></div>
+  <div class="sq"><img src="logo.png" alt="q.pot"></div>
+ </div>
 
- <header class="title">
-  <h1>QPot-01</h1>
-  <div class="status"><b id="dot"></b><span id="st">Ulanmoqda…</span></div>
- </header>
+ <div class="bar"><b id="dot"></b><span id="st">Ulanmoqda…</span><span class="ico"><svg viewBox="0 0 24 24"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r=".6"/></svg></span></div>
 
- <section class="hero"><img src="pot.png" alt="QPot-01"></section>
+ <section class="hero">
+  <div class="w">QPot<span>Zero One</span></div>
+  <img src="pot.png" alt="QPot-01">
+  <div class="pill" id="heroSoil">—</div>
+  <button class="circ" id="heroGo" aria-label="Tuproq namligi tarixi"><svg viewBox="0 0 24 24"><path d="M4 17l5-5 4 4 7-8"/><path d="M15 8h5v5"/></svg></button>
+ </section>
 
  <div class="banner" id="note" role="status" aria-live="polite"></div>
 
- <h2 class="hdr">Ko‘rsatkichlar</h2>
- <section class="list">
-  <button class="row metric" data-k="soil" id="tSoil">
-   <span class="mi" style="--c:var(--c-soil)"><svg viewBox="0 0 24 24"><path d="M12 2.5S5.5 9.5 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 9.5 12 2.5 12 2.5z"/></svg></span>
-   <span class="tx"><span class="nm">Tuproq namligi</span><span class="s" id="soilL">Hozir</span></span>
+ <section class="tiles">
+  <button class="metric" data-k="soil" id="tSoil">
+   <span class="ic"><svg viewBox="0 0 24 24"><path d="M12 2.5S5.5 9.5 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 9.5 12 2.5 12 2.5z"/></svg></span>
+   <span class="nm">Tuproq namligi</span>
    <svg class="spark" id="spSoil" viewBox="0 0 64 24" preserveAspectRatio="none"></svg>
-   <span class="val" id="soil">—</span><span class="chev" aria-hidden="true"></span>
+   <span class="val" id="soil">—</span><span class="s" id="soilL">Hozir</span>
   </button>
-  <button class="row metric" data-k="temp">
-   <span class="mi" style="--c:var(--c-temp)"><svg viewBox="0 0 24 24"><path d="M14.5 14.3V5a2.5 2.5 0 0 0-5 0v9.3a4.5 4.5 0 1 0 5 0z"/></svg></span>
-   <span class="tx"><span class="nm">Harorat</span><span class="s">Hozir</span></span>
+  <button class="metric lav" data-k="temp">
+   <span class="ic"><svg viewBox="0 0 24 24"><path d="M14.5 14.3V5a2.5 2.5 0 0 0-5 0v9.3a4.5 4.5 0 1 0 5 0z"/></svg></span>
+   <span class="nm">Harorat</span>
    <svg class="spark" id="spTemp" viewBox="0 0 64 24" preserveAspectRatio="none"></svg>
-   <span class="val" id="temp">—</span><span class="chev" aria-hidden="true"></span>
+   <span class="val" id="temp">—</span><span class="s">Hozir</span>
   </button>
-  <button class="row metric" data-k="hum">
-   <span class="mi" style="--c:var(--c-hum)"><svg viewBox="0 0 24 24"><path d="M7 4.5S3 9 3 12a4 4 0 0 0 8 0c0-3-4-7.5-4-7.5zM16.5 9S12 14 12 17.3a4.5 4.5 0 0 0 9 0C21 14 16.5 9 16.5 9z"/></svg></span>
-   <span class="tx"><span class="nm">Havo namligi</span><span class="s">Hozir</span></span>
+  <button class="metric lav wide" data-k="hum">
+   <span class="ic"><svg viewBox="0 0 24 24"><path d="M7 4.5S3 9 3 12a4 4 0 0 0 8 0c0-3-4-7.5-4-7.5zM16.5 9S12 14 12 17.3a4.5 4.5 0 0 0 9 0C21 14 16.5 9 16.5 9z"/></svg></span>
+   <span class="txt"><span class="nm">Havo namligi</span><br><span class="val" id="hum">—</span></span>
    <svg class="spark" id="spHum" viewBox="0 0 64 24" preserveAspectRatio="none"></svg>
-   <span class="val" id="hum">—</span><span class="chev" aria-hidden="true"></span>
   </button>
  </section>
 
- <h2 class="hdr">Sug‘orish</h2>
- <section class="list">
-  <div class="row">
-   <div class="tx"><div>Hozir sug‘orish</div><div class="s" id="wSub">—</div></div>
-   <button class="btn" id="water" disabled>Boshlash</button>
-  </div>
-  <div class="row">
-   <div class="tx"><div>Avto sug‘orish</div></div>
+ <section class="water">
+  <div class="t">Sug‘orish</div>
+  <div class="row1"><div class="big" id="wSub">—</div><button class="btn" id="water" disabled>Boshlash</button></div>
+  <div class="auto">
+   <div class="tx"><b>Avto sug‘orish</b><span id="aSub">Tuproq quriganda</span></div>
    <button class="tg" id="auto" role="switch" aria-checked="false" aria-label="Avto sug‘orish" disabled></button>
   </div>
  </section>
- <p class="ftr" id="aSub">Tuproq quriganda gorshok o‘zi sug‘oradi.</p>
 </main>
 
 <section class="detail" id="detail" hidden>
- <nav class="dnav"><button class="back" id="back"><span class="chev l" aria-hidden="true"></span>QPot-01</button></nav>
+ <nav class="dnav"><button class="back" id="back" aria-label="Orqaga"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></nav>
  <h1 id="dTitle">—</h1>
- <div class="now"><span class="big" id="dNow">—</span><span class="s" id="dNowL">hozir</span></div>
+ <div class="nowc"><span class="big" id="dNow">—</span><span class="s" id="dNowL">hozir</span></div>
  <div class="seg" role="tablist"><button role="tab" data-h="6" aria-selected="true">6 soat</button><button role="tab" data-h="24" aria-selected="false">24 soat</button></div>
  <div class="chart"><div class="tip" id="tip" hidden></div><svg id="chart" viewBox="0 0 340 220"></svg></div>
- <section class="list">
-  <div class="row"><span class="tx">Eng past</span><span class="val2" id="dMin">—</span></div>
-  <div class="row"><span class="tx">O‘rtacha</span><span class="val2" id="dAvg">—</span></div>
-  <div class="row"><span class="tx">Eng yuqori</span><span class="val2" id="dMax">—</span></div>
- </section>
- <p class="ftr" id="dFtr">Har 5 daqiqada bir o‘lchov. Oxirgi 24 soat gorshok xotirasida saqlanadi.</p>
+ <div class="trio">
+  <div><div class="l">Eng past</div><div class="v" id="dMin">—</div></div>
+  <div><div class="l">O‘rtacha</div><div class="v" id="dAvg">—</div></div>
+  <div><div class="l">Eng yuqori</div><div class="v" id="dMax">—</div></div>
+ </div>
+ <p class="ftr">Har 5 daqiqada bir o‘lchov. Oxirgi 24 soat gorshok xotirasida saqlanadi.</p>
 </section>
 
 <dialog id="dlg">
  <form method="dialog">
-  <div class="in">
-   <h4>Boshqaruv kaliti</h4>
-   <p>DEVICE_TOKEN ni kiriting. U faqat shu qurilmada saqlanadi.</p>
-   <input id="keyIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="DEVICE_TOKEN">
-  </div>
+  <h4>Boshqaruv kaliti</h4>
+  <p>DEVICE_TOKEN ni kiriting. U faqat shu qurilmada saqlanadi.</p>
+  <input id="keyIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="DEVICE_TOKEN">
   <div class="dl"><button value="cancel">Bekor</button><button value="ok">Saqlash</button></div>
  </form>
 </dialog>
@@ -238,9 +240,10 @@ function render() {
   $("wSub").textContent = st.pumping ? "Sug‘orilmoqda…"
     : live && st.pumpAvailable === false ? "Nasos ulanmagan"
     : st.pumpSeconds ? st.pumpSeconds + " soniya" : "—";
+  $("heroSoil").textContent = sensor.soil == null ? "—" : "Tuproq " + Math.round(sensor.soil) + "%";
   $("auto").disabled = !live;
   $("auto").setAttribute("aria-checked", st.auto ? "true" : "false");
-  $("aSub").textContent = st.threshold != null ? `Tuproq namligi ${st.threshold}% dan tushganda gorshok o‘zi sug‘oradi.` : "Tuproq quriganda gorshok o‘zi sug‘oradi.";
+  $("aSub").textContent = st.threshold != null ? `Tuproq ${st.threshold}% dan past bo‘lsa` : "Tuproq quriganda";
 }
 $("note").onclick = () => $("note").classList.contains("err") && askKey().then(() => note(""));
 function note(t, err, ok) {
@@ -330,7 +333,7 @@ function sparks() {
     const pts = series(k, 6), el = $(id);
     if (pts.length < 2) { el.innerHTML = ""; return; }
     const t0 = pts[0][0], t1 = pts[pts.length - 1][0], [lo, hi] = range(pts, k === "temp" ? 2 : 6);
-    el.innerHTML = `<path stroke="${css(META[k].color)}" d="${pathOf(pts, t => (t - t0) / (t1 - t0 || 1) * 64, v => 22 - (v - lo) / (hi - lo) * 20)}"/>`;
+    el.innerHTML = `<path stroke="#141414" d="${pathOf(pts, t => (t - t0) / (t1 - t0 || 1) * 64, v => 22 - (v - lo) / (hi - lo) * 20)}"/>`;
   });
 }
 
@@ -398,6 +401,7 @@ function openDetail(k, push = true) {
 }
 function closeDetail() { cur = null; $("detail").hidden = true; document.body.classList.remove("dv"); }
 document.querySelectorAll(".metric").forEach(b => b.onclick = () => openDetail(b.dataset.k));
+$("heroGo").onclick = () => openDetail("soil");
 $("back").onclick = () => history.state && history.state.k ? history.back() : (closeDetail(), history.replaceState(null, "", location.pathname));
 window.addEventListener("popstate", e => e.state && e.state.k ? openDetail(e.state.k, false) : closeDetail());
 document.querySelectorAll(".seg button").forEach(b => b.onclick = () => {
