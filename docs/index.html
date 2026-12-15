@@ -53,17 +53,24 @@ main{display:flex;flex-direction:column;gap:var(--gap);max-width:430px;height:10
 .banner svg{width:18px;height:18px;flex:none;fill:var(--lime)}
 .banner.err{color:var(--red);cursor:pointer}.banner.err svg{fill:var(--red)}
 
-/* Три датчика в ряд */
-.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;flex:none}
-.metric{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:14px 13px 12px;border:0;border-radius:30px;background:var(--lime);color:var(--ink);text-align:left;cursor:pointer;min-width:0}
-.metric:active{transform:scale(.97)}
+/* Плитки датчиков — как раньше: две большие + широкая */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap);flex:none}
+.metric{position:relative;display:flex;flex-direction:column;align-items:flex-start;min-height:150px;padding:16px;border:0;border-radius:30px;background:var(--lime);color:var(--ink);text-align:left;cursor:pointer;min-width:0}
+.metric:active{transform:scale(.98)}
 .metric.lav{background:var(--lav)}
-.metric .nm{font-size:12px;font-weight:600;letter-spacing:-.1px;opacity:.7;white-space:nowrap}
-.metric .val{height:28px;width:100%;display:flex;align-items:flex-end}
+.metric.wide{grid-column:1/-1;min-height:0;flex-direction:row;align-items:center;gap:14px;padding:12px 18px 12px 12px}
+.metric .ic{position:absolute;top:12px;right:12px;width:36px;height:36px;border-radius:50%;background:#fff;display:grid;place-items:center}
+.metric.wide .ic{position:static;order:-1;width:44px;height:44px;flex:none}
+.metric .ic svg{width:18px;height:18px;fill:var(--ink)}
+.metric .nm{margin-top:auto;font-size:13px;font-weight:500;opacity:.75}
+.metric .val{display:block;margin-top:2px;height:28px;max-width:100%}
 .metric .val .px{max-width:100%;height:auto;max-height:28px}
-.metric .spark{width:100%;height:18px;overflow:visible}
-.spark path{fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
-.metric .s{font-size:11px;font-weight:600;opacity:.55;margin-top:-2px}
+.metric .s{margin-top:4px;font-size:12px;font-weight:600;opacity:.6}
+.metric .spark{width:100%;height:28px;margin:8px 0 8px;overflow:visible}
+.metric.wide .spark{width:80px;margin:0;flex:none}
+.metric.wide .txt{flex:1;min-width:0}
+.metric.wide .nm{margin-top:0}
+.spark path{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .metric.low .s{color:#c62a17;opacity:1}
 
 /* Полив */
@@ -140,7 +147,7 @@ dialog.sheet{width:calc(100% - 16px);max-width:414px;margin:auto auto calc(8px +
 .fl input{margin-top:6px}
 .del{margin-top:12px;width:100%;height:44px;border:0;border-radius:22px;background:rgba(255,107,90,.14);color:var(--red);font-size:15px;font-weight:600;cursor:pointer}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-@media (max-height:640px){:root{--gap:8px}.metric .spark{display:none}.auto{margin-top:8px;padding-top:8px}}
+@media (max-height:640px){:root{--gap:8px}.metric{min-height:124px}.metric:not(.wide) .spark{display:none}.auto{margin-top:8px;padding-top:8px}}
 </style>
 </head>
 <body>
@@ -160,19 +167,21 @@ dialog.sheet{width:calc(100% - 16px);max-width:414px;margin:auto auto calc(8px +
 
  <section class="tiles">
   <button class="metric" data-k="soil" id="tSoil">
-   <span class="nm">Soil</span><span class="val" id="soil">—</span>
+   <span class="ic"><svg viewBox="0 0 24 24"><path d="M12 2.5S5.5 9.5 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 9.5 12 2.5 12 2.5z"/></svg></span>
+   <span class="nm">Soil moisture</span>
    <svg class="spark" id="spSoil" viewBox="0 0 64 24" preserveAspectRatio="none"></svg>
-   <span class="s" id="soilL">Now</span>
+   <span class="val" id="soil">—</span><span class="s" id="soilL">Now</span>
   </button>
   <button class="metric lav" data-k="temp">
-   <span class="nm">Temp</span><span class="val" id="temp">—</span>
+   <span class="ic"><svg viewBox="0 0 24 24"><path d="M14.5 14.3V5a2.5 2.5 0 0 0-5 0v9.3a4.5 4.5 0 1 0 5 0z"/></svg></span>
+   <span class="nm">Temperature</span>
    <svg class="spark" id="spTemp" viewBox="0 0 64 24" preserveAspectRatio="none"></svg>
-   <span class="s">Now</span>
+   <span class="val" id="temp">—</span><span class="s">Now</span>
   </button>
-  <button class="metric" data-k="hum">
-   <span class="nm">Air</span><span class="val" id="hum">—</span>
+  <button class="metric lav wide" data-k="hum">
+   <span class="ic"><svg viewBox="0 0 24 24"><path d="M7 4.5S3 9 3 12a4 4 0 0 0 8 0c0-3-4-7.5-4-7.5zM16.5 9S12 14 12 17.3a4.5 4.5 0 0 0 9 0C21 14 16.5 9 16.5 9z"/></svg></span>
+   <span class="txt"><span class="nm">Air humidity</span><span class="val" id="hum">—</span></span>
    <svg class="spark" id="spHum" viewBox="0 0 64 24" preserveAspectRatio="none"></svg>
-   <span class="s">Now</span>
   </button>
  </section>
 
