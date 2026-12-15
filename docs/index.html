@@ -4,177 +4,183 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#141414">
+<meta name="theme-color" content="#111111">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="q.pot">
 <link rel="apple-touch-icon" href="pot.png">
 <title>q.pot</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
 :root{
- --bg:#141414;--cell:#202020;--label:#fff;--label2:rgba(255,255,255,.55);--label3:rgba(255,255,255,.3);--sep:rgba(255,255,255,.12);--fill:rgba(255,255,255,.1);
- --lime:#d4ff5c;--lav:#d3d2ff;--paper:#f1f1ef;--ink:#141414;--red:#ff6b5a;
+ --bg:#111;--cell:#1e1e1e;--label:#fff;--label2:rgba(235,235,245,.6);--sep:rgba(255,255,255,.12);--fill:rgba(255,255,255,.1);
+ --lime:#d4ff5c;--lav:#d3d2ff;--ink:#111;--red:#ff6b5a;
  --c-soil:#d4ff5c;--c-temp:#ffb86b;--c-hum:#b9b8ff;--green:#d4ff5c;
- --m:16px;--r:28px}
+ --m:16px;--gap:10px}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
-html{-webkit-text-size-adjust:100%}
-body{background:var(--bg);color:var(--label);font:16px/1.35 Outfit,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+html{-webkit-text-size-adjust:100%;height:100%}
+body{min-height:100%;background:var(--bg);color:var(--label);font:17px/1.3 -apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
 button{font-family:inherit}
-main,.detail{max-width:430px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) var(--m) calc(32px + env(safe-area-inset-bottom))}
+/* Пиксельные цифры — тот же шрифт 5×7, что на экране горшка */
+.px{display:block;fill:currentColor;shape-rendering:crispEdges}
 
-/* Шапка */
-.top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
-.top h1{font-size:34px;line-height:36px;font-weight:800;letter-spacing:-.5px}
-.top h1 span{display:block;color:var(--lime)}
-.top p{margin-top:8px;font-size:13px;color:var(--label2)}
-.sq{width:48px;height:48px;flex:none;border-radius:16px;border:0;background:var(--lime);display:grid;place-items:center}
-.sq img{width:36px}
+/* Один экран: всё по высоте окна, растягивается только карточка с лицом */
+main{display:flex;flex-direction:column;gap:var(--gap);max-width:430px;height:100vh;height:100dvh;margin:0 auto;padding:calc(10px + env(safe-area-inset-top)) var(--m) calc(12px + env(safe-area-inset-bottom))}
 
-/* Статус-полоса как поле поиска */
-.bar{display:flex;align-items:center;gap:10px;margin-top:20px;height:52px;padding:0 6px 0 18px;border-radius:18px;background:var(--lime);color:var(--ink);font-weight:600}
-.bar b{width:10px;height:10px;border-radius:50%;background:#8a8a8a}
-.bar b.ok{background:#1f9d3a;box-shadow:0 0 0 4px rgba(31,157,58,.18)}.bar b.bad{background:#e0402c}
-.bar #st{flex:1}
-.bar .ico{width:40px;height:40px;border-radius:13px;background:var(--ink);display:grid;place-items:center}
-.bar .ico svg{width:20px;height:20px;stroke:var(--lime);fill:none;stroke-width:2;stroke-linecap:round}
+.top{display:flex;align-items:center;justify-content:space-between;height:40px;flex:none}
+.top img{height:26px;display:block}
+.chip{display:flex;align-items:center;gap:8px;height:36px;padding:0 12px 0 14px;border:0;border-radius:18px;background:var(--cell);color:#fff;font-size:15px;font-weight:600;letter-spacing:-.2px;cursor:pointer;max-width:62%}
+.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip svg{width:14px;height:14px;flex:none;stroke:var(--label2);fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.chip b{width:8px;height:8px;border-radius:50%;background:#8a8a8a}
+.chip b.ok{background:var(--lime);box-shadow:0 0 8px var(--lime)}.chip b.bad{background:var(--red)}
 
-/* Карточка с растением и большим текстом */
-.hero{position:relative;margin-top:12px;height:330px;border-radius:var(--r);background:var(--paper);overflow:hidden;color:var(--ink)}
-.hero .w{position:absolute;top:18px;left:0;right:0;text-align:center;font-size:66px;line-height:58px;font-weight:900;letter-spacing:-2px}
-.hero .w span{display:block;color:#a3a3a3}
-.hero .screen{position:absolute;left:50%;top:70px;width:190px;height:190px;margin-left:-95px;border-radius:44px;background:#000;box-shadow:0 18px 30px rgba(0,0,0,.28),inset 0 0 0 6px #1c1c1c;display:grid;place-items:center;overflow:hidden}
-.hero .screen canvas{width:170px;height:170px;display:block}
-.hero .pill{position:absolute;left:16px;bottom:16px;height:44px;padding:0 18px;border-radius:22px;background:var(--ink);color:#fff;display:flex;align-items:center;font-size:18px;font-weight:600}
-.hero .circ{position:absolute;right:16px;bottom:16px;width:44px;height:44px;border-radius:50%;border:0;background:var(--ink);display:grid;place-items:center;cursor:pointer}
-.hero .circ svg{width:20px;height:20px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-
-/* Уведомление */
-.banner{display:none;align-items:center;gap:10px;margin-top:12px;padding:14px 16px;border-radius:18px;background:var(--cell);font-size:15px;font-weight:500}
+/* Карточка-экран: сама карточка и есть дисплей горшка, лицо светится прямо на ней */
+.hero{position:relative;flex:1 1 auto;min-height:170px;border-radius:44px;overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none;
+ background:radial-gradient(60% 55% at 50% 45%,rgba(212,255,92,.16),rgba(212,255,92,0) 70%),#050505;
+ box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.hero::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+ background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px)}
+.hero canvas{position:absolute;left:50%;top:46%;height:min(78%,300px);aspect-ratio:1;transform:translate(-50%,-50%);mix-blend-mode:screen;transition:opacity .18s,transform .18s}
+.hero.sw canvas{opacity:0;transform:translate(calc(-50% + var(--dx,0px)),-50%)}
+.dots{position:absolute;left:0;right:0;bottom:28px;display:flex;justify-content:center;gap:6px;pointer-events:none}
+.dots i{width:6px;height:6px;border-radius:3px;background:rgba(255,255,255,.3);transition:width .2s,background .2s}
+.dots i.on{width:18px;background:var(--lime)}
+.pill{position:absolute;left:16px;bottom:16px;height:38px;padding:0 16px;border-radius:19px;background:var(--lime);color:var(--ink);display:flex;align-items:center;font-size:15px;font-weight:600;z-index:1}
+.circ{position:absolute;right:16px;bottom:16px;width:38px;height:38px;border-radius:50%;border:0;background:rgba(255,255,255,.12);display:grid;place-items:center;cursor:pointer;z-index:1}
+.circ svg{width:18px;height:18px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.banner{display:none;position:absolute;left:12px;right:12px;top:12px;z-index:2;align-items:center;gap:8px;padding:10px 14px;border-radius:16px;background:rgba(30,30,30,.92);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);font-size:14px;font-weight:500}
 .banner.show{display:flex}
-.banner svg{width:20px;height:20px;flex:none;fill:var(--lime)}
+.banner svg{width:18px;height:18px;flex:none;fill:var(--lime)}
 .banner.err{color:var(--red);cursor:pointer}.banner.err svg{fill:var(--red)}
 
-/* Плитки датчиков */
-.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
-.metric{position:relative;display:flex;flex-direction:column;align-items:flex-start;min-height:168px;padding:16px;border:0;border-radius:24px;background:var(--lime);color:var(--ink);text-align:left;cursor:pointer}
-.metric:active{transform:scale(.98)}
+/* Три датчика в ряд */
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;flex:none}
+.metric{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:14px 13px 12px;border:0;border-radius:30px;background:var(--lime);color:var(--ink);text-align:left;cursor:pointer;min-width:0}
+.metric:active{transform:scale(.97)}
 .metric.lav{background:var(--lav)}
-.metric.wide{grid-column:1/-1;min-height:0;flex-direction:row;align-items:center;gap:14px}
-.metric .ic{position:absolute;top:12px;right:12px;width:36px;height:36px;border-radius:50%;background:#fff;display:grid;place-items:center}
-.metric.wide .ic{position:static;order:-1;width:44px;height:44px}
-.metric .ic svg{width:18px;height:18px;fill:var(--ink)}
-.metric .nm{margin-top:auto;font-size:13px;font-weight:500;opacity:.75}
-.metric .val{font-size:34px;line-height:38px;font-weight:800;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
-.metric .val small{font-size:18px;font-weight:700;margin-left:1px}
-.metric .s{font-size:12px;font-weight:600;opacity:.6}
-.metric .spark{width:100%;height:30px;margin:10px 0 8px;overflow:visible}
-.metric.wide .spark{width:80px;margin:0}
-.metric.wide .txt{flex:1}
-.metric.wide .nm{margin-top:0}
-.spark path{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
-.metric.low .val,.metric.low .s{color:#c62a17;opacity:1}
+.metric .nm{font-size:12px;font-weight:600;letter-spacing:-.1px;opacity:.7;white-space:nowrap}
+.metric .val{height:28px;width:100%;display:flex;align-items:flex-end}
+.metric .val .px{max-width:100%;height:auto;max-height:28px}
+.metric .spark{width:100%;height:18px;overflow:visible}
+.spark path{fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.metric .s{font-size:11px;font-weight:600;opacity:.55;margin-top:-2px}
+.metric.low .s{color:#c62a17;opacity:1}
 
 /* Полив */
-.water{margin-top:12px;padding:18px;border-radius:var(--r);background:var(--lime);color:var(--ink)}
-.water .t{font-size:13px;font-weight:500;opacity:.7}
-.water .row1{display:flex;align-items:center;gap:12px}
-.water .big{flex:1;font-size:28px;line-height:32px;font-weight:800}
-.btn{height:52px;min-width:140px;padding:0 22px;border:0;border-radius:18px;background:var(--ink);color:var(--lime);font-size:16px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
+.water{flex:none;padding:14px 14px 14px 18px;border-radius:34px;background:var(--cell)}
+.row1{display:flex;align-items:center;gap:12px}
+.row1 .tx{flex:1;min-width:0}
+.row1 .t{font-size:12px;font-weight:600;color:var(--label2)}
+.row1 .big{margin-top:3px;color:var(--lime);font-size:15px;font-weight:600}
+.btn{height:46px;min-width:128px;padding:0 20px;border:0;border-radius:23px;background:var(--lime);color:var(--ink);font-size:16px;font-weight:600;cursor:pointer}
 .btn:active{opacity:.75}
-.btn.stop{background:#c62a17;color:#fff}
+.btn.stop{background:var(--red);color:#fff}
 .btn:disabled{opacity:.35;cursor:default}
-.auto{display:flex;align-items:center;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid rgba(0,0,0,.12)}
-.auto .tx{flex:1}
-.auto .tx b{display:block;font-weight:600}
-.auto .tx span{font-size:13px;opacity:.65}
-.tg{position:relative;width:54px;height:32px;flex:none;border-radius:16px;background:rgba(0,0,0,.18);border:0;padding:0;cursor:pointer;transition:background .25s}
-.tg::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.2);transition:transform .25s}
-.tg[aria-checked=true]{background:var(--ink)}
-.tg[aria-checked=true]::after{transform:translateX(22px);background:var(--lime)}
+.auto{display:flex;align-items:center;gap:12px;margin-top:10px;padding-top:10px;border-top:.5px solid var(--sep)}
+.auto .tx{flex:1;min-width:0}
+.auto b{display:block;font-size:15px;font-weight:600}
+.auto span{font-size:12px;color:var(--label2)}
+.tg{position:relative;width:51px;height:31px;flex:none;border-radius:16px;background:rgba(120,120,128,.32);border:0;padding:0;cursor:pointer;transition:background .25s}
+.tg::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15);transition:transform .25s}
+.tg[aria-checked=true]{background:var(--lime)}
+.tg[aria-checked=true]::after{transform:translateX(20px)}
 .tg:disabled{opacity:.4;cursor:default}
 
 /* Экран графика */
-.dnav{display:flex;align-items:center;justify-content:space-between}
-.back{width:48px;height:48px;border:0;border-radius:16px;background:var(--lime);display:grid;place-items:center;cursor:pointer}
-.back svg{width:22px;height:22px;stroke:var(--ink);fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
-.detail h1{margin-top:18px;font-size:34px;line-height:38px;font-weight:800;letter-spacing:-.5px}
-.nowc{margin-top:14px;padding:18px;border-radius:24px;background:var(--lime);color:var(--ink);display:flex;align-items:baseline;gap:8px}
-.nowc .big{font-size:52px;line-height:54px;font-weight:900;letter-spacing:-1px;font-variant-numeric:tabular-nums}
-.nowc .big small{font-size:24px;font-weight:700}
-.nowc .s{font-weight:600;opacity:.6}
-.seg{display:flex;margin-top:12px;padding:4px;border-radius:18px;background:var(--cell)}
-.seg button{flex:1;height:40px;border:0;border-radius:14px;background:none;color:var(--label2);font-size:15px;font-weight:600;cursor:pointer}
-.seg button[aria-selected=true]{background:var(--lime);color:var(--ink)}
-.chart{position:relative;margin-top:12px;padding:14px 10px 10px;border-radius:24px;background:var(--cell);touch-action:pan-y}
+.detail{max-width:430px;margin:0 auto;padding:calc(10px + env(safe-area-inset-top)) var(--m) calc(24px + env(safe-area-inset-bottom))}
+.dnav{display:flex;align-items:center;gap:12px}
+.back{width:40px;height:40px;border:0;border-radius:50%;background:var(--lime);display:grid;place-items:center;cursor:pointer}
+.back svg{width:20px;height:20px;stroke:var(--ink);fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.detail h1{font-size:22px;font-weight:700;letter-spacing:-.3px}
+.nowc{margin-top:14px;padding:20px;border-radius:32px;background:var(--lime);color:var(--ink);display:flex;align-items:flex-end;justify-content:space-between}
+.nowc .s{font-size:15px;font-weight:600;opacity:.6}
+.seg{display:flex;margin-top:10px;padding:2px;border-radius:12px;background:rgba(118,118,128,.24)}
+.seg button{flex:1;height:32px;border:0;border-radius:10px;background:none;color:#fff;font-size:13px;font-weight:600;cursor:pointer}
+.seg button[aria-selected=true]{background:#636366}
+.chart{position:relative;margin-top:10px;padding:14px 10px 10px;border-radius:32px;background:var(--cell);touch-action:pan-y}
 .chart svg{display:block;width:100%;height:auto;overflow:visible}
-.chart text{font:11px Outfit,-apple-system,sans-serif;fill:var(--label2)}
+.chart text{font:11px -apple-system,system-ui,sans-serif;fill:var(--label2)}
 .grid{stroke:var(--sep);stroke-width:.6}
 .thr{stroke:var(--red);stroke-width:1;stroke-dasharray:4 4;opacity:.8}
 .tip{position:absolute;top:6px;transform:translateX(-50%);padding:5px 10px;border-radius:10px;background:var(--lime);color:var(--ink);font-size:12px;line-height:16px;white-space:nowrap;pointer-events:none;text-align:center}
 .empty{fill:var(--label2);font-size:15px}
-.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;padding:16px 8px;border-radius:24px;background:var(--cell);text-align:center}
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;padding:16px 8px;border-radius:30px;background:var(--cell);text-align:center}
 .trio .l{font-size:12px;color:var(--label2)}
-.trio .v{margin-top:2px;font-size:18px;font-weight:700;color:var(--lime);font-variant-numeric:tabular-nums}
+.trio .v{margin-top:6px;color:var(--lime);display:flex;justify-content:center}
+.trio .v .px{max-width:100%;height:auto}
 .ftr{margin:12px 6px 0;font-size:12px;color:var(--label2)}
 body.dv main{display:none}
 
 /* Окно ключа */
-dialog{border:0;padding:22px;width:min(90vw,340px);border-radius:24px;background:var(--cell);color:var(--label);font-family:inherit}
+dialog{border:0;padding:22px;width:min(90vw,320px);border-radius:34px;background:#2c2c2e;color:var(--label);font-family:inherit}
 dialog::backdrop{background:rgba(0,0,0,.6)}
-dialog h4{font-size:20px;font-weight:700}
-dialog p{margin-top:6px;font-size:14px;color:var(--label2)}
-dialog input{margin-top:14px;width:100%;height:48px;padding:0 14px;border-radius:14px;border:0;background:var(--bg);color:#fff;font:15px Outfit,sans-serif}
-.dl{display:flex;gap:10px;margin-top:16px}
-.dl button{flex:1;height:48px;border:0;border-radius:14px;background:var(--fill);color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+dialog h4{font-size:17px;font-weight:600;text-align:center}
+dialog p{margin-top:4px;font-size:13px;color:var(--label2);text-align:center}
+dialog input{margin-top:14px;width:100%;height:44px;padding:0 14px;border-radius:12px;border:0;background:#1c1c1e;color:#fff;font:15px -apple-system,system-ui,sans-serif}
+.dl{display:flex;gap:10px;margin-top:14px}
+.dl button{flex:1;height:44px;border:0;border-radius:22px;background:var(--fill);color:#fff;font-size:16px;font-weight:600;cursor:pointer}
 .dl button+button{background:var(--lime);color:var(--ink)}
+/* Список горшков — плавающий лист снизу, как в iOS */
+dialog.sheet{width:calc(100% - 16px);max-width:414px;margin:auto auto calc(8px + env(safe-area-inset-bottom));padding:20px 16px 16px;border-radius:40px}
+.sheet h4{text-align:left;font-size:22px;font-weight:700;letter-spacing:-.3px;padding:0 4px}
+.plist{margin-top:14px;border-radius:26px;background:#1c1c1e;overflow:hidden}
+.prow{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:10px 8px 10px 16px;border:0;background:none;color:#fff;text-align:left;cursor:pointer;font-family:inherit}
+.prow+.prow{box-shadow:inset 0 .5px 0 var(--sep)}
+.prow:active{background:rgba(255,255,255,.06)}
+.prow .d{width:8px;height:8px;border-radius:50%;background:#8a8a8a;flex:none}.prow .d.ok{background:var(--lime)}
+.prow .n{flex:1;min-width:0}
+.prow .n b{display:block;font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prow .n span{font-size:13px;color:var(--label2)}
+.prow .v{color:var(--lime)}
+.prow .ck{width:22px;flex:none;color:var(--lime);font-size:17px;text-align:center}
+.prow .ed{width:36px;height:36px;flex:none;border:0;border-radius:50%;background:var(--fill);display:grid;place-items:center;cursor:pointer}
+.prow .ed svg{width:16px;height:16px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.addp{margin-top:12px;width:100%;height:50px;border:0;border-radius:25px;background:var(--lime);color:var(--ink);font-size:16px;font-weight:600;cursor:pointer}
+.fl{display:block;margin-top:12px;font-size:12px;font-weight:600;color:var(--label2);text-align:left}
+.fl input{margin-top:6px}
+.del{margin-top:12px;width:100%;height:44px;border:0;border-radius:22px;background:rgba(255,107,90,.14);color:var(--red);font-size:15px;font-weight:600;cursor:pointer}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-@media (max-width:359px){:root{--m:12px}.top h1{font-size:28px;line-height:30px}.hero .w{font-size:52px;line-height:46px}.metric .val{font-size:28px}}
+@media (max-height:640px){:root{--gap:8px}.metric .spark{display:none}.auto{margin-top:8px;padding-top:8px}}
 </style>
 </head>
 <body>
 <main>
  <div class="top">
-  <div><h1>Meet your<span>smart pot!</span></h1><p>QPot-01 · keeps your plant happy</p></div>
-  <div class="sq"><img src="logo.png" alt="q.pot"></div>
+  <img src="logo-dark.png" alt="q.pot">
+  <button class="chip" id="potBtn" aria-label="My pots"><b id="dot"></b><span id="potName">—</span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>
  </div>
 
- <div class="bar"><b id="dot"></b><span id="st">Connecting…</span><span class="ico"><svg viewBox="0 0 24 24"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r=".6"/></svg></span></div>
-
  <section class="hero">
-  <div class="w">QPot<span>Zero One</span></div>
-  <div class="screen"><canvas id="face" width="340" height="340" aria-label="Face on the pot screen"></canvas></div>
+  <div class="banner" id="note" role="status" aria-live="polite"></div>
+  <canvas id="face" width="340" height="340" aria-label="Face on the pot screen"></canvas>
+  <div class="dots" id="dots"></div>
   <div class="pill" id="heroMood">—</div>
   <button class="circ" id="heroGo" aria-label="Soil moisture history"><svg viewBox="0 0 24 24"><path d="M4 17l5-5 4 4 7-8"/><path d="M15 8h5v5"/></svg></button>
  </section>
 
- <div class="banner" id="note" role="status" aria-live="polite"></div>
-
  <section class="tiles">
   <button class="metric" data-k="soil" id="tSoil">
-   <span class="ic"><svg viewBox="0 0 24 24"><path d="M12 2.5S5.5 9.5 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 9.5 12 2.5 12 2.5z"/></svg></span>
-   <span class="nm">Soil moisture</span>
+   <span class="nm">Soil</span><span class="val" id="soil">—</span>
    <svg class="spark" id="spSoil" viewBox="0 0 64 24" preserveAspectRatio="none"></svg>
-   <span class="val" id="soil">—</span><span class="s" id="soilL">Now</span>
+   <span class="s" id="soilL">Now</span>
   </button>
   <button class="metric lav" data-k="temp">
-   <span class="ic"><svg viewBox="0 0 24 24"><path d="M14.5 14.3V5a2.5 2.5 0 0 0-5 0v9.3a4.5 4.5 0 1 0 5 0z"/></svg></span>
-   <span class="nm">Temperature</span>
+   <span class="nm">Temp</span><span class="val" id="temp">—</span>
    <svg class="spark" id="spTemp" viewBox="0 0 64 24" preserveAspectRatio="none"></svg>
-   <span class="val" id="temp">—</span><span class="s">Now</span>
+   <span class="s">Now</span>
   </button>
-  <button class="metric lav wide" data-k="hum">
-   <span class="ic"><svg viewBox="0 0 24 24"><path d="M7 4.5S3 9 3 12a4 4 0 0 0 8 0c0-3-4-7.5-4-7.5zM16.5 9S12 14 12 17.3a4.5 4.5 0 0 0 9 0C21 14 16.5 9 16.5 9z"/></svg></span>
-   <span class="txt"><span class="nm">Air humidity</span><br><span class="val" id="hum">—</span></span>
+  <button class="metric" data-k="hum">
+   <span class="nm">Air</span><span class="val" id="hum">—</span>
    <svg class="spark" id="spHum" viewBox="0 0 64 24" preserveAspectRatio="none"></svg>
+   <span class="s">Now</span>
   </button>
  </section>
 
  <section class="water">
-  <div class="t">Watering</div>
-  <div class="row1"><div class="big" id="wSub">—</div><button class="btn" id="water" disabled>Water now</button></div>
+  <div class="row1">
+   <div class="tx"><div class="t">Watering</div><div class="big" id="wSub">—</div></div>
+   <button class="btn" id="water" disabled>Water now</button>
+  </div>
   <div class="auto">
    <div class="tx"><b>Auto-watering</b><span id="aSub">When the soil gets dry</span></div>
    <button class="tg" id="auto" role="switch" aria-checked="false" aria-label="Auto-watering" disabled></button>
@@ -183,9 +189,8 @@ dialog input{margin-top:14px;width:100%;height:48px;padding:0 14px;border-radius
 </main>
 
 <section class="detail" id="detail" hidden>
- <nav class="dnav"><button class="back" id="back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></nav>
- <h1 id="dTitle">—</h1>
- <div class="nowc"><span class="big" id="dNow">—</span><span class="s" id="dNowL">now</span></div>
+ <nav class="dnav"><button class="back" id="back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="dTitle">—</h1></nav>
+ <div class="nowc"><span id="dNow">—</span><span class="s" id="dNowL">now</span></div>
  <div class="seg" role="tablist"><button role="tab" data-h="6" aria-selected="true">6 hours</button><button role="tab" data-h="24" aria-selected="false">24 hours</button></div>
  <div class="chart"><div class="tip" id="tip" hidden></div><svg id="chart" viewBox="0 0 340 220"></svg></div>
  <div class="trio">
@@ -196,10 +201,28 @@ dialog input{margin-top:14px;width:100%;height:48px;padding:0 14px;border-radius
  <p class="ftr">One reading every 5 minutes. The pot keeps the last 24 hours in memory.</p>
 </section>
 
+<dialog id="pots" class="sheet">
+ <h4>My pots</h4>
+ <div class="plist" id="plist"></div>
+ <button class="addp" id="addPot">Add pot</button>
+</dialog>
+
+<dialog id="potDlg">
+ <form method="dialog">
+  <h4 id="pdTitle">Add pot</h4>
+  <p>Each pot publishes to its own MQTT topic.</p>
+  <label class="fl">Name<input id="pdName" autocomplete="off" placeholder="QPot-02" maxlength="24"></label>
+  <label class="fl">MQTT topic<input id="pdTopic" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ttpu/iot/smartpot2"></label>
+  <label class="fl">Control key<input id="pdKey" type="password" autocomplete="off" placeholder="DEVICE_TOKEN (optional)"></label>
+  <div class="dl"><button value="cancel" formnovalidate>Cancel</button><button value="ok">Save</button></div>
+  <button class="del" id="pdDel" value="del">Remove pot</button>
+ </form>
+</dialog>
+
 <dialog id="dlg">
  <form method="dialog">
   <h4>Control key</h4>
-  <p>Enter your DEVICE_TOKEN. It is stored only on this device.</p>
+  <p id="keyP">Enter your DEVICE_TOKEN. It is stored only on this device.</p>
   <input id="keyIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="DEVICE_TOKEN">
   <div class="dl"><button value="cancel">Cancel</button><button value="ok">Save</button></div>
  </form>
@@ -209,26 +232,61 @@ dialog input{margin-top:14px;width:100%;height:48px;padding:0 14px;border-radius
 <script src="config.js"></script>
 <script src="face.js"></script>
 <script>
+
+// ---------- Пиксельный шрифт устройства (include/ui_icons.h, PIX_FONT 5×7, с утолщением как в info_panel.cpp) ----------
+const PF = {'0':[5,[14, 17, 19, 21, 25, 17, 14]],'1':[3,[8, 24, 8, 8, 8, 8, 28]],'2':[5,[14, 17, 1, 2, 4, 8, 31]],'3':[5,[31, 2, 4, 2, 1, 17, 14]],'4':[5,[2, 6, 10, 18, 31, 2, 2]],'5':[5,[31, 16, 30, 1, 1, 17, 14]],'6':[5,[6, 8, 16, 30, 17, 17, 14]],'7':[5,[31, 1, 2, 4, 8, 8, 8]],'8':[5,[14, 17, 17, 14, 17, 17, 14]],'9':[5,[14, 17, 17, 15, 1, 2, 12]],':':[1,[0, 16, 0, 0, 0, 16, 0]],'.':[1,[0, 0, 0, 0, 0, 0, 16]],'-':[3,[0, 0, 0, 28, 0, 0, 0]],'~':[4,[0, 0, 0, 30, 0, 0, 0]],'%':[5,[25, 25, 2, 4, 8, 19, 19]],'^':[4,[12, 18, 18, 12, 0, 0, 0]],'/':[5,[1, 2, 2, 4, 8, 8, 16]],'!':[1,[16, 16, 16, 16, 16, 0, 16]],'_':[4,[0, 0, 0, 0, 0, 0, 30]],'+':[3,[0, 0, 8, 28, 8, 0, 0]],'A':[5,[14, 17, 17, 31, 17, 17, 17]],'B':[5,[30, 17, 17, 30, 17, 17, 30]],'C':[5,[14, 17, 16, 16, 16, 17, 14]],'D':[5,[30, 17, 17, 17, 17, 17, 30]],'E':[5,[31, 16, 16, 30, 16, 16, 31]],'F':[5,[31, 16, 16, 30, 16, 16, 16]],'G':[5,[14, 17, 16, 23, 17, 17, 15]],'H':[5,[17, 17, 17, 31, 17, 17, 17]],'I':[3,[28, 8, 8, 8, 8, 8, 28]],'J':[5,[7, 2, 2, 2, 2, 18, 12]],'K':[5,[17, 18, 20, 24, 20, 18, 17]],'L':[5,[16, 16, 16, 16, 16, 16, 31]],'M':[5,[17, 27, 21, 21, 17, 17, 17]],'N':[5,[17, 17, 25, 21, 19, 17, 17]],'O':[5,[14, 17, 17, 17, 17, 17, 14]],'P':[5,[30, 17, 17, 30, 16, 16, 16]],'Q':[5,[14, 17, 17, 17, 21, 18, 13]],'R':[5,[30, 17, 17, 30, 20, 18, 17]],'S':[5,[15, 16, 16, 14, 1, 1, 30]],'T':[5,[31, 4, 4, 4, 4, 4, 4]],'U':[5,[17, 17, 17, 17, 17, 17, 14]],'V':[5,[17, 17, 17, 17, 17, 10, 4]],'W':[5,[17, 17, 17, 21, 21, 21, 10]],'X':[5,[17, 17, 10, 4, 10, 17, 17]],'Y':[5,[17, 17, 10, 4, 4, 4, 4]],'Z':[5,[31, 1, 2, 4, 8, 16, 31]]};
+function pix(s, k = 4) {
+  let x = 0, d = "";
+  for (const ch of String(s).toUpperCase()) {
+    const g = PF[ch];
+    if (g) g[1].forEach((row, r) => {
+      let b = (row << 3) & 255; b |= b >> 1;
+      for (let c = 0; c <= g[0]; c++) if (b & (0x80 >> c)) d += `M${x + c} ${r}h1v1h-1z`;
+    });
+    x += (g ? g[0] + 1 : 3) + 1;
+  }
+  const w = Math.max(1, x - 1);
+  return `<svg class="px" viewBox="0 0 ${w} 7" width="${w * k}" height="${7 * k}" aria-label="${s}"><path d="${d}"/></svg>`;
+}
 const C = window.POT_CONFIG;
-const T = s => C.topic + "/" + s;
+// localStorage может быть недоступен (приватный режим, встроенные просмотрщики) — тогда работаем без сохранения
+const LS = (() => { try { localStorage.getItem("x"); return localStorage; } catch { return {}; } })();
+// ---------- Несколько горшков ----------
+// Каждый горшок — своя ветка MQTT (<topic>/status, /state, /sensor, /history, /cmd) и свой ключ.
+// Список хранится только в этом браузере (localStorage), пароль брокера общий — из config.js.
+let pots;
+try { pots = JSON.parse(LS.pots || "null"); } catch {}
+if (!Array.isArray(pots) || !pots.length) pots = [{id: "p1", name: "QPot-01", topic: C.topic, key: LS.potKey || ""}];
+let potI = Math.min(Math.max(+LS.potCur || 0, 0), pots.length - 1);
+const savePots = () => { LS.pots = JSON.stringify(pots); LS.potCur = potI; };
+savePots();
+const data = {};                         // id -> {st, sensor, online, hist}
+const D = p => data[p.id] || (data[p.id] = {st: {}, sensor: {}, online: null, hist: null});
+const pot = () => pots[potI];
+const T = s => pot().topic + "/" + s;
 const $ = id => document.getElementById(id);
 const ICO = {warn:'<path d="M10 1.7 19.2 18H.8zM9 7v5h2V7zm0 6.5v2h2v-2z"/>',ok:'<path d="M10 1a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm-1.2 13L4.6 9.8l1.4-1.4 2.8 2.8 5.2-5.2 1.4 1.4z"/>'};
 
 let st = {}, sensor = {}, online = null, connected = false, pending = null;
 let hist = null, cur = null, hours = 6;
+function sync() { const d = D(pot()); st = d.st; sensor = d.sensor; online = d.online; hist = d.hist; }
+sync();
 const MOOD_EN = {HAPPY:"Happy", LOVE:"Loved", NEUTRAL:"Okay", THIRSTY:"Thirsty", DRINKING:"Drinking", TOO_WET:"Too wet",
   HOT:"Too hot", COLD:"Too cold", DARK:"Too dark", TOO_BRIGHT:"Too bright", DRY_AIR:"Dry air", TANK_EMPTY:"Tank empty",
   SLEEP:"Sleeping", ERROR:"Sensor error", HELLO:"Hello!"};
 
-const num = (v, unit, d = 0) => v == null ? "—" : Number(v).toFixed(d) + "<small>" + unit + "</small>";
+const num = (v, unit, d = 0) => v == null ? "—" : pix(Number(v).toFixed(d) + unit, 4);
 
 function render() {
   const live = connected && online === true;
   $("dot").className = live ? "ok" : connected && online === false ? "bad" : "";
-  $("st").textContent = !connected ? "No broker connection" : online === false ? "Offline" : online ? "Online" : "Waiting…";
+  const stTxt = !connected ? "No broker" : online === false ? "Offline" : online ? "Online" : "Waiting…";
+  $("potName").textContent = pot().name;
+  $("dots").innerHTML = pots.length > 1 ? pots.map((_, i) => `<i class="${i === potI ? "on" : ""}"></i>`).join("") : "";
+  if ($("pots").open) listPots();
 
   $("soil").innerHTML = num(sensor.soil, "%");
-  $("temp").innerHTML = num(sensor.temperature, "°", 1);
+  $("temp").innerHTML = num(sensor.temperature, "^", 1);
   $("hum").innerHTML = num(sensor.humidity, "%");
   const low = sensor.soil != null && st.threshold != null && sensor.soil < st.threshold;
   $("tSoil").classList.toggle("low", low);
@@ -245,7 +303,7 @@ function render() {
   $("wSub").textContent = st.pumping ? "Watering…"
     : live && st.pumpAvailable === false ? "No pump"
     : st.pumpSeconds ? st.pumpSeconds + " seconds" : "—";
-  $("heroMood").textContent = live && st.mood ? (MOOD_EN[st.mood] || st.mood) : "—";
+  $("heroMood").textContent = live && st.mood ? (MOOD_EN[st.mood] || st.mood) : stTxt;
   $("auto").disabled = !live;
   $("auto").setAttribute("aria-checked", st.auto ? "true" : "false");
   $("aSub").textContent = st.threshold != null ? `When soil drops below ${st.threshold}%` : "When the soil gets dry";
@@ -262,28 +320,36 @@ const client = mqtt.connect(C.url, {
   username: C.user, password: C.pass, clientId: "web-" + Math.random().toString(16).slice(2, 10),
   reconnectPeriod: 4000, connectTimeout: 10000, clean: true
 });
-client.on("connect", () => { connected = true; client.subscribe(T("#")); render(); });
+const subscribed = new Set();
+function subAll() {
+  if (!connected) return;
+  pots.forEach(p => { if (!subscribed.has(p.topic)) { client.subscribe(p.topic + "/#"); subscribed.add(p.topic); } });
+}
+client.on("connect", () => { connected = true; subscribed.clear(); subAll(); render(); });
 client.on("close", () => { connected = false; render(); });
 client.on("message", (topic, buf) => {
-  const s = buf.toString();
-  if (topic === T("status")) online = s === "online";
-  else if (topic === T("sensor")) { try { sensor = JSON.parse(s); } catch {} }
-  else if (topic === T("history")) { try { setHist(JSON.parse(s)); } catch {} }
-  else if (topic === T("state")) {
-    try { st = JSON.parse(s); } catch {}
-    if (pending) { clearTimeout(pending); pending = null; note("Done", false, true); setTimeout(() => !pending && note(""), 2000); }
-  }
-  render();
+  const s = buf.toString(), i = topic.lastIndexOf("/"), base = topic.slice(0, i), leaf = topic.slice(i + 1);
+  pots.filter(p => p.topic === base).forEach(p => {
+    const d = D(p);
+    if (leaf === "status") d.online = s === "online";
+    else if (leaf === "sensor") { try { d.sensor = JSON.parse(s); } catch {} }
+    else if (leaf === "history") { try { d.hist = toHist(JSON.parse(s)); } catch {} }
+    else if (leaf === "state") {
+      try { d.st = JSON.parse(s); } catch {}
+      if (p === pot() && pending) { clearTimeout(pending); pending = null; note("Done", false, true); setTimeout(() => !pending && note(""), 2000); }
+    }
+  });
+  sync(); render();
 });
 
 const enc = new TextEncoder();
 async function sign(msg) {
-  const key = await crypto.subtle.importKey("raw", enc.encode(localStorage.potKey), {name: "HMAC", hash: "SHA-256"}, false, ["sign"]);
+  const key = await crypto.subtle.importKey("raw", enc.encode(pot().key), {name: "HMAC", hash: "SHA-256"}, false, ["sign"]);
   const sig = await crypto.subtle.sign("HMAC", key, enc.encode(msg));
   return [...new Uint8Array(sig)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
 async function send(cmd, text) {
-  if (!localStorage.potKey && !(await askKey())) return;
+  if (!pot().key && !(await askKey())) return;
   const ts = Date.now();
   const str = cmd.action === "water" ? `water:${cmd.seconds}:${ts}` : cmd.action === "auto" ? `auto:${cmd.on ? 1 : 0}:${ts}` : `stop:${ts}`;
   client.publish(T("cmd"), JSON.stringify({...cmd, ts, sig: await sign(str)}), {qos: 1});
@@ -293,10 +359,11 @@ async function send(cmd, text) {
 }
 function askKey() {
   return new Promise(res => {
-    $("keyIn").value = localStorage.potKey || "";
+    $("keyIn").value = pot().key || "";
+    $("keyP").textContent = `Enter the DEVICE_TOKEN of ${pot().name}. It is stored only on this device.`;
     $("dlg").onclose = () => {
       const v = $("keyIn").value.trim();
-      if ($("dlg").returnValue === "ok" && v) { localStorage.potKey = v; res(true); } else res(false);
+      if ($("dlg").returnValue === "ok" && v) { pot().key = v; savePots(); res(true); } else res(false);
     };
     $("dlg").showModal();
   });
@@ -311,13 +378,13 @@ const META = {
   temp: {name: "Temperature", unit: "°C", d: 1, color: "--c-temp", live: () => sensor.temperature},
   hum:  {name: "Air humidity", unit: "%", d: 0, color: "--c-hum", live: () => sensor.humidity}};
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const PU = u => u === "°C" ? "^C" : u;
 const fmt = (v, k) => v == null ? "—" : Number(v).toFixed(META[k].d);
 const hhmm = t => new Date(t).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit", hour12: false});
 
-function setHist(j) {
+function toHist(j) {
   const base = j.now ? j.now * 1000 : Date.now();
-  hist = {t: j.ago.map(a => base - a * 1000), soil: j.soil, temp: j.temp, hum: j.hum};
-  render();
+  return {t: j.ago.map(a => base - a * 1000), soil: j.soil, temp: j.temp, hum: j.hum};
 }
 // точки за последние h часов (+ текущее значение в конце)
 function series(k, h) {
@@ -348,12 +415,12 @@ function drawDetail() {
   const k = cur, m = META[k], pts = series(k, hours), col = css(m.color), svg = $("chart");
   $("dTitle").textContent = m.name;
   const lv = m.live();
-  $("dNow").innerHTML = lv == null ? "—" : fmt(lv, k) + `<small>${m.unit}</small>`;
+  $("dNow").innerHTML = lv == null ? "—" : pix(fmt(lv, k) + PU(m.unit), 6);
   $("dNowL").textContent = k === "soil" && st.threshold != null && lv != null && lv < st.threshold ? "needs water" : "now";
   const vals = pts.map(p => p[1]);
-  $("dMin").textContent = vals.length ? fmt(Math.min(...vals), k) + " " + m.unit : "—";
-  $("dMax").textContent = vals.length ? fmt(Math.max(...vals), k) + " " + m.unit : "—";
-  $("dAvg").textContent = vals.length ? fmt(vals.reduce((a, b) => a + b, 0) / vals.length, k) + " " + m.unit : "—";
+  $("dMin").innerHTML = vals.length ? pix(fmt(Math.min(...vals), k) + PU(m.unit), 2.5) : "—";
+  $("dMax").innerHTML = vals.length ? pix(fmt(Math.max(...vals), k) + PU(m.unit), 2.5) : "—";
+  $("dAvg").innerHTML = vals.length ? pix(fmt(vals.reduce((a, b) => a + b, 0) / vals.length, k) + PU(m.unit), 2.5) : "—";
   if (pts.length < 2) {
     geom = null;
     svg.innerHTML = `<text class="empty" x="${W / 2}" y="${H / 2}" text-anchor="middle">${hist ? "No data for this period" : "History hasn’t arrived yet"}</text>`;
@@ -417,8 +484,8 @@ document.querySelectorAll(".seg button").forEach(b => b.onclick = () => {
 if (META[location.hash.slice(1)]) { history.replaceState({k: location.hash.slice(1)}, ""); openDetail(location.hash.slice(1), false); }
 setInterval(() => { sparks(); if (cur) drawDetail(); }, 60000);
 // ---------- Скругления как у Apple (continuous corners / squircle) ----------
-// Тот же принцип, что в iOS и Figma «corner smoothing 60%»: угол переходит в прямую плавно, без излома.
-function squirclePath(w, h, r, s = 0.6) {
+// Принцип iOS / Figma «corner smoothing»: угол переходит в прямую плавно, без излома. Здесь сглаживание 100%.
+function squirclePath(w, h, r, s = 1) {
   r = Math.min(r, w / 2, h / 2);
   let p = (1 + s) * r; const maxP = Math.min(w, h) / 2;
   if (p > maxP) { s = Math.max(0, Math.min(maxP / r - 1, s)); p = maxP; }
@@ -433,10 +500,10 @@ function squirclePath(w, h, r, s = 0.6) {
     `L${f(p)} ${h}c${-A} 0 ${-AB} 0 ${-ABC} ${-D}a${R} ${R} 0 0 1 ${-Lr} ${-Lr}c${-D} ${-Cc} ${-D} ${-BC} ${-D} ${-ABC}` +
     `L0 ${f(p)}c0 ${-A} 0 ${-AB} ${D} ${-ABC}a${R} ${R} 0 0 1 ${Lr} ${-Lr}c${Cc} ${-D} ${BC} ${-D} ${ABC} ${-D}Z`;
 }
-const SQ = ".sq,.bar,.bar .ico,.hero,.hero .screen,.banner,.metric,.water,.btn,.back,.nowc,.seg,.seg button,.chart,.trio,dialog,dialog input,.dl button";
+const SQ = ".chip,.hero,.banner,.pill,.metric,.water,.btn,.back,.nowc,.seg,.seg button,.chart,.trio,dialog,dialog input,.dl button,.plist,.addp,.del";
 const sqRO = new ResizeObserver(es => es.forEach(e => {
   const el = e.target, w = el.offsetWidth, hh = el.offsetHeight, r = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
-  if (w && hh && r) el.style.clipPath = `path("${squirclePath(w, hh, r * 1.12)}")`;
+  if (w && hh && r) el.style.clipPath = `path("${squirclePath(w, hh, r * 1.3)}")`;
 }));
 document.querySelectorAll(SQ).forEach(el => sqRO.observe(el));
 
@@ -449,6 +516,73 @@ const faceCtx = $("face").getContext("2d");
   }
   requestAnimationFrame(faceLoop);
 })();
+// ---------- Переключение и список горшков ----------
+function selectPot(i, dir = 0) {
+  if (i === potI || i < 0 || i >= pots.length) return;
+  potI = i; savePots(); sync(); note(""); clearTimeout(pending); pending = null;
+  const hero = document.querySelector(".hero");
+  hero.style.setProperty("--dx", dir * -40 + "px"); hero.classList.add("sw");
+  requestAnimationFrame(() => requestAnimationFrame(() => { hero.style.setProperty("--dx", "0px"); hero.classList.remove("sw"); }));
+  if (cur) drawDetail();
+  render();
+}
+// Свайп по карточке с лицом — соседний горшок
+let sx0 = null, sy0 = 0;
+const heroEl = document.querySelector(".hero");
+heroEl.addEventListener("pointerdown", e => { if (!e.target.closest("button")) { sx0 = e.clientX; sy0 = e.clientY; } });
+heroEl.addEventListener("pointerup", e => {
+  if (sx0 == null) return;
+  const dx = e.clientX - sx0, dy = e.clientY - sy0; sx0 = null;
+  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) selectPot(potI + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+});
+heroEl.addEventListener("pointercancel", () => sx0 = null);
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+function listPots() {
+  $("plist").innerHTML = pots.map((p, i) => {
+    const d = D(p), on = connected && d.online === true;
+    const sub = !connected ? "No broker" : d.online === false ? "Offline" : on ? (MOOD_EN[d.st.mood] || "Online") : "Waiting…";
+    const v = on && d.sensor.soil != null ? pix(Math.round(d.sensor.soil) + "%", 3) : "";
+    return `<div class="prow" data-i="${i}" role="button" tabindex="0"><span class="d ${on ? "ok" : ""}"></span>
+      <span class="n"><b>${esc(p.name)}</b><span>${sub}</span></span><span class="v">${v}</span>
+      <span class="ck">${i === potI ? "✓" : ""}</span>
+      <button class="ed" data-e="${i}" aria-label="Edit ${esc(p.name)}"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button></div>`;
+  }).join("");
+}
+$("plist").onclick = e => {
+  const ed = e.target.closest("[data-e]");
+  if (ed) { editPot(+ed.dataset.e); return; }
+  const row = e.target.closest(".prow");
+  if (row) { const i = +row.dataset.i; selectPot(i, i > potI ? 1 : -1); $("pots").close(); }
+};
+$("potBtn").onclick = () => { listPots(); $("pots").showModal(); };
+$("pots").addEventListener("click", e => { if (e.target === $("pots")) $("pots").close(); });   // тап мимо листа
+$("addPot").onclick = () => editPot(-1);
+
+function editPot(i) {
+  const p = pots[i] || {name: "", topic: "", key: ""};
+  $("pdTitle").textContent = i < 0 ? "Add pot" : "Edit pot";
+  $("pdName").value = p.name; $("pdTopic").value = p.topic; $("pdKey").value = p.key || "";
+  $("pdDel").hidden = i < 0 || pots.length < 2;
+  $("potDlg").onclose = () => {
+    const rv = $("potDlg").returnValue;
+    if (rv === "del") {
+      if (!confirm(`Remove ${p.name} from this app? The pot itself is not affected.`)) return;
+      pots.splice(i, 1); if (potI >= pots.length || potI > i) potI = Math.max(0, potI - (potI > i ? 1 : 0));
+      potI = Math.min(potI, pots.length - 1);
+    } else if (rv === "ok") {
+      const name = $("pdName").value.trim() || "QPot-" + String(pots.length + 1).padStart(2, "0");
+      const topic = $("pdTopic").value.trim().replace(/\/+$/, "").replace(/[#+]/g, "");
+      if (!topic) return;
+      const np = {id: p.id || "p" + Date.now().toString(36), name, topic, key: $("pdKey").value.trim()};
+      if (i < 0) { pots.push(np); potI = pots.length - 1; } else pots[i] = np;
+      if (i >= 0 && p.topic !== topic) delete data[p.id];
+    } else return;
+    savePots(); sync(); subAll(); listPots(); render();
+  };
+  $("potDlg").returnValue = "";
+  $("potDlg").showModal();
+}
 render();
 </script>
 </body>
