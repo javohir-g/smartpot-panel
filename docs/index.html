@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="uz">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -42,10 +42,11 @@ main,.detail{max-width:430px;margin:0 auto;padding:calc(14px + env(safe-area-ins
 .bar .ico svg{width:20px;height:20px;stroke:var(--lime);fill:none;stroke-width:2;stroke-linecap:round}
 
 /* Карточка с растением и большим текстом */
-.hero{position:relative;margin-top:12px;height:300px;border-radius:var(--r);background:var(--paper);overflow:hidden;color:var(--ink)}
+.hero{position:relative;margin-top:12px;height:330px;border-radius:var(--r);background:var(--paper);overflow:hidden;color:var(--ink)}
 .hero .w{position:absolute;top:18px;left:0;right:0;text-align:center;font-size:66px;line-height:58px;font-weight:900;letter-spacing:-2px}
 .hero .w span{display:block;color:#a3a3a3}
-.hero img{position:absolute;left:50%;bottom:-8px;height:84%;transform:translateX(-50%);filter:drop-shadow(0 14px 16px rgba(0,0,0,.25))}
+.hero .screen{position:absolute;left:50%;top:70px;width:190px;height:190px;margin-left:-95px;border-radius:44px;background:#000;box-shadow:0 18px 30px rgba(0,0,0,.28),inset 0 0 0 6px #1c1c1c;display:grid;place-items:center;overflow:hidden}
+.hero .screen canvas{width:170px;height:170px;display:block}
 .hero .pill{position:absolute;left:16px;bottom:16px;height:44px;padding:0 18px;border-radius:22px;background:var(--ink);color:#fff;display:flex;align-items:center;font-size:18px;font-weight:600}
 .hero .circ{position:absolute;right:16px;bottom:16px;width:44px;height:44px;border-radius:50%;border:0;background:var(--ink);display:grid;place-items:center;cursor:pointer}
 .hero .circ svg{width:20px;height:20px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -136,17 +137,17 @@ dialog input{margin-top:14px;width:100%;height:48px;padding:0 14px;border-radius
 <body>
 <main>
  <div class="top">
-  <div><h1>Mening<span>gorshogim!</span></h1><p>QPot-01 · aqlli gorshok</p></div>
+  <div><h1>Meet your<span>smart pot!</span></h1><p>QPot-01 · keeps your plant happy</p></div>
   <div class="sq"><img src="logo.png" alt="q.pot"></div>
  </div>
 
- <div class="bar"><b id="dot"></b><span id="st">Ulanmoqda…</span><span class="ico"><svg viewBox="0 0 24 24"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r=".6"/></svg></span></div>
+ <div class="bar"><b id="dot"></b><span id="st">Connecting…</span><span class="ico"><svg viewBox="0 0 24 24"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r=".6"/></svg></span></div>
 
  <section class="hero">
   <div class="w">QPot<span>Zero One</span></div>
-  <img src="pot.png" alt="QPot-01">
-  <div class="pill" id="heroSoil">—</div>
-  <button class="circ" id="heroGo" aria-label="Tuproq namligi tarixi"><svg viewBox="0 0 24 24"><path d="M4 17l5-5 4 4 7-8"/><path d="M15 8h5v5"/></svg></button>
+  <div class="screen"><canvas id="face" width="340" height="340" aria-label="Face on the pot screen"></canvas></div>
+  <div class="pill" id="heroMood">—</div>
+  <button class="circ" id="heroGo" aria-label="Soil moisture history"><svg viewBox="0 0 24 24"><path d="M4 17l5-5 4 4 7-8"/><path d="M15 8h5v5"/></svg></button>
  </section>
 
  <div class="banner" id="note" role="status" aria-live="polite"></div>
@@ -154,58 +155,59 @@ dialog input{margin-top:14px;width:100%;height:48px;padding:0 14px;border-radius
  <section class="tiles">
   <button class="metric" data-k="soil" id="tSoil">
    <span class="ic"><svg viewBox="0 0 24 24"><path d="M12 2.5S5.5 9.5 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 9.5 12 2.5 12 2.5z"/></svg></span>
-   <span class="nm">Tuproq namligi</span>
+   <span class="nm">Soil moisture</span>
    <svg class="spark" id="spSoil" viewBox="0 0 64 24" preserveAspectRatio="none"></svg>
-   <span class="val" id="soil">—</span><span class="s" id="soilL">Hozir</span>
+   <span class="val" id="soil">—</span><span class="s" id="soilL">Now</span>
   </button>
   <button class="metric lav" data-k="temp">
    <span class="ic"><svg viewBox="0 0 24 24"><path d="M14.5 14.3V5a2.5 2.5 0 0 0-5 0v9.3a4.5 4.5 0 1 0 5 0z"/></svg></span>
-   <span class="nm">Harorat</span>
+   <span class="nm">Temperature</span>
    <svg class="spark" id="spTemp" viewBox="0 0 64 24" preserveAspectRatio="none"></svg>
-   <span class="val" id="temp">—</span><span class="s">Hozir</span>
+   <span class="val" id="temp">—</span><span class="s">Now</span>
   </button>
   <button class="metric lav wide" data-k="hum">
    <span class="ic"><svg viewBox="0 0 24 24"><path d="M7 4.5S3 9 3 12a4 4 0 0 0 8 0c0-3-4-7.5-4-7.5zM16.5 9S12 14 12 17.3a4.5 4.5 0 0 0 9 0C21 14 16.5 9 16.5 9z"/></svg></span>
-   <span class="txt"><span class="nm">Havo namligi</span><br><span class="val" id="hum">—</span></span>
+   <span class="txt"><span class="nm">Air humidity</span><br><span class="val" id="hum">—</span></span>
    <svg class="spark" id="spHum" viewBox="0 0 64 24" preserveAspectRatio="none"></svg>
   </button>
  </section>
 
  <section class="water">
-  <div class="t">Sug‘orish</div>
-  <div class="row1"><div class="big" id="wSub">—</div><button class="btn" id="water" disabled>Boshlash</button></div>
+  <div class="t">Watering</div>
+  <div class="row1"><div class="big" id="wSub">—</div><button class="btn" id="water" disabled>Water now</button></div>
   <div class="auto">
-   <div class="tx"><b>Avto sug‘orish</b><span id="aSub">Tuproq quriganda</span></div>
-   <button class="tg" id="auto" role="switch" aria-checked="false" aria-label="Avto sug‘orish" disabled></button>
+   <div class="tx"><b>Auto-watering</b><span id="aSub">When the soil gets dry</span></div>
+   <button class="tg" id="auto" role="switch" aria-checked="false" aria-label="Auto-watering" disabled></button>
   </div>
  </section>
 </main>
 
 <section class="detail" id="detail" hidden>
- <nav class="dnav"><button class="back" id="back" aria-label="Orqaga"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></nav>
+ <nav class="dnav"><button class="back" id="back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></nav>
  <h1 id="dTitle">—</h1>
- <div class="nowc"><span class="big" id="dNow">—</span><span class="s" id="dNowL">hozir</span></div>
- <div class="seg" role="tablist"><button role="tab" data-h="6" aria-selected="true">6 soat</button><button role="tab" data-h="24" aria-selected="false">24 soat</button></div>
+ <div class="nowc"><span class="big" id="dNow">—</span><span class="s" id="dNowL">now</span></div>
+ <div class="seg" role="tablist"><button role="tab" data-h="6" aria-selected="true">6 hours</button><button role="tab" data-h="24" aria-selected="false">24 hours</button></div>
  <div class="chart"><div class="tip" id="tip" hidden></div><svg id="chart" viewBox="0 0 340 220"></svg></div>
  <div class="trio">
-  <div><div class="l">Eng past</div><div class="v" id="dMin">—</div></div>
-  <div><div class="l">O‘rtacha</div><div class="v" id="dAvg">—</div></div>
-  <div><div class="l">Eng yuqori</div><div class="v" id="dMax">—</div></div>
+  <div><div class="l">Lowest</div><div class="v" id="dMin">—</div></div>
+  <div><div class="l">Average</div><div class="v" id="dAvg">—</div></div>
+  <div><div class="l">Highest</div><div class="v" id="dMax">—</div></div>
  </div>
- <p class="ftr">Har 5 daqiqada bir o‘lchov. Oxirgi 24 soat gorshok xotirasida saqlanadi.</p>
+ <p class="ftr">One reading every 5 minutes. The pot keeps the last 24 hours in memory.</p>
 </section>
 
 <dialog id="dlg">
  <form method="dialog">
-  <h4>Boshqaruv kaliti</h4>
-  <p>DEVICE_TOKEN ni kiriting. U faqat shu qurilmada saqlanadi.</p>
+  <h4>Control key</h4>
+  <p>Enter your DEVICE_TOKEN. It is stored only on this device.</p>
   <input id="keyIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="DEVICE_TOKEN">
-  <div class="dl"><button value="cancel">Bekor</button><button value="ok">Saqlash</button></div>
+  <div class="dl"><button value="cancel">Cancel</button><button value="ok">Save</button></div>
  </form>
 </dialog>
 
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="config.js"></script>
+<script src="face.js"></script>
 <script>
 const C = window.POT_CONFIG;
 const T = s => C.topic + "/" + s;
@@ -214,36 +216,39 @@ const ICO = {warn:'<path d="M10 1.7 19.2 18H.8zM9 7v5h2V7zm0 6.5v2h2v-2z"/>',ok:
 
 let st = {}, sensor = {}, online = null, connected = false, pending = null;
 let hist = null, cur = null, hours = 6;
+const MOOD_EN = {HAPPY:"Happy", LOVE:"Loved", NEUTRAL:"Okay", THIRSTY:"Thirsty", DRINKING:"Drinking", TOO_WET:"Too wet",
+  HOT:"Too hot", COLD:"Too cold", DARK:"Too dark", TOO_BRIGHT:"Too bright", DRY_AIR:"Dry air", TANK_EMPTY:"Tank empty",
+  SLEEP:"Sleeping", ERROR:"Sensor error", HELLO:"Hello!"};
 
 const num = (v, unit, d = 0) => v == null ? "—" : Number(v).toFixed(d) + "<small>" + unit + "</small>";
 
 function render() {
   const live = connected && online === true;
   $("dot").className = live ? "ok" : connected && online === false ? "bad" : "";
-  $("st").textContent = !connected ? "Brokerga ulanmagan" : online === false ? "Ulanmagan" : online ? "Ulangan" : "Kutilmoqda…";
+  $("st").textContent = !connected ? "No broker connection" : online === false ? "Offline" : online ? "Online" : "Waiting…";
 
   $("soil").innerHTML = num(sensor.soil, "%");
   $("temp").innerHTML = num(sensor.temperature, "°", 1);
   $("hum").innerHTML = num(sensor.humidity, "%");
   const low = sensor.soil != null && st.threshold != null && sensor.soil < st.threshold;
   $("tSoil").classList.toggle("low", low);
-  $("soilL").textContent = low ? "Suv kerak!" : "Hozir";
+  $("soilL").textContent = low ? "Needs water!" : "Now";
   sparks();
   if (cur) drawDetail();
-  const TANK = "Idishga suv quying!";
+  const TANK = "Refill the water tank!";
   if (st.mood === "TANK_EMPTY" && !pending && !$("note").dataset.t) note(TANK);
   else if (st.mood !== "TANK_EMPTY" && $("note").dataset.t === TANK) note("");
 
   $("water").disabled = !(live && st.pumpAvailable);
-  $("water").textContent = st.pumping ? "To‘xtatish" : "Boshlash";
+  $("water").textContent = st.pumping ? "Stop" : "Water now";
   $("water").classList.toggle("stop", !!st.pumping);
-  $("wSub").textContent = st.pumping ? "Sug‘orilmoqda…"
-    : live && st.pumpAvailable === false ? "Nasos ulanmagan"
-    : st.pumpSeconds ? st.pumpSeconds + " soniya" : "—";
-  $("heroSoil").textContent = sensor.soil == null ? "—" : "Tuproq " + Math.round(sensor.soil) + "%";
+  $("wSub").textContent = st.pumping ? "Watering…"
+    : live && st.pumpAvailable === false ? "No pump"
+    : st.pumpSeconds ? st.pumpSeconds + " seconds" : "—";
+  $("heroMood").textContent = live && st.mood ? (MOOD_EN[st.mood] || st.mood) : "—";
   $("auto").disabled = !live;
   $("auto").setAttribute("aria-checked", st.auto ? "true" : "false");
-  $("aSub").textContent = st.threshold != null ? `Tuproq ${st.threshold}% dan past bo‘lsa` : "Tuproq quriganda";
+  $("aSub").textContent = st.threshold != null ? `When soil drops below ${st.threshold}%` : "When the soil gets dry";
 }
 $("note").onclick = () => $("note").classList.contains("err") && askKey().then(() => note(""));
 function note(t, err, ok) {
@@ -266,7 +271,7 @@ client.on("message", (topic, buf) => {
   else if (topic === T("history")) { try { setHist(JSON.parse(s)); } catch {} }
   else if (topic === T("state")) {
     try { st = JSON.parse(s); } catch {}
-    if (pending) { clearTimeout(pending); pending = null; note("Bajarildi", false, true); setTimeout(() => !pending && note(""), 2000); }
+    if (pending) { clearTimeout(pending); pending = null; note("Done", false, true); setTimeout(() => !pending && note(""), 2000); }
   }
   render();
 });
@@ -284,7 +289,7 @@ async function send(cmd, text) {
   client.publish(T("cmd"), JSON.stringify({...cmd, ts, sig: await sign(str)}), {qos: 1});
   note(text);
   clearTimeout(pending);
-  pending = setTimeout(() => { pending = null; note("Gorshok javob bermadi. Kalitni tekshirish uchun bosing.", true); }, 6000);
+  pending = setTimeout(() => { pending = null; note("The pot didn’t respond. Tap to check the control key.", true); }, 6000);
 }
 function askKey() {
   return new Promise(res => {
@@ -297,17 +302,17 @@ function askKey() {
   });
 }
 
-$("water").onclick = () => st.pumping ? send({action: "stop"}, "To‘xtatilmoqda…")
-  : send({action: "water", seconds: Math.min(st.pumpSeconds || 4, C.maxSeconds || 20)}, "Sug‘orish boshlandi…");
-$("auto").onclick = () => send({action: "auto", on: !st.auto}, st.auto ? "Avto sug‘orish o‘chirilmoqda…" : "Avto sug‘orish yoqilmoqda…");
+$("water").onclick = () => st.pumping ? send({action: "stop"}, "Stopping…")
+  : send({action: "water", seconds: Math.min(st.pumpSeconds || 4, C.maxSeconds || 20)}, "Watering started…");
+$("auto").onclick = () => send({action: "auto", on: !st.auto}, st.auto ? "Turning auto-watering off…" : "Turning auto-watering on…");
 // ---------- История и графики ----------
 const META = {
-  soil: {name: "Tuproq namligi", unit: "%", d: 0, color: "--c-soil", live: () => sensor.soil},
-  temp: {name: "Harorat", unit: "°C", d: 1, color: "--c-temp", live: () => sensor.temperature},
-  hum:  {name: "Havo namligi", unit: "%", d: 0, color: "--c-hum", live: () => sensor.humidity}};
+  soil: {name: "Soil moisture", unit: "%", d: 0, color: "--c-soil", live: () => sensor.soil},
+  temp: {name: "Temperature", unit: "°C", d: 1, color: "--c-temp", live: () => sensor.temperature},
+  hum:  {name: "Air humidity", unit: "%", d: 0, color: "--c-hum", live: () => sensor.humidity}};
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const fmt = (v, k) => v == null ? "—" : Number(v).toFixed(META[k].d);
-const hhmm = t => new Date(t).toLocaleTimeString("uz-UZ", {hour: "2-digit", minute: "2-digit", hour12: false});
+const hhmm = t => new Date(t).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit", hour12: false});
 
 function setHist(j) {
   const base = j.now ? j.now * 1000 : Date.now();
@@ -344,14 +349,14 @@ function drawDetail() {
   $("dTitle").textContent = m.name;
   const lv = m.live();
   $("dNow").innerHTML = lv == null ? "—" : fmt(lv, k) + `<small>${m.unit}</small>`;
-  $("dNowL").textContent = k === "soil" && st.threshold != null && lv != null && lv < st.threshold ? "suv kerak" : "hozir";
+  $("dNowL").textContent = k === "soil" && st.threshold != null && lv != null && lv < st.threshold ? "needs water" : "now";
   const vals = pts.map(p => p[1]);
   $("dMin").textContent = vals.length ? fmt(Math.min(...vals), k) + " " + m.unit : "—";
   $("dMax").textContent = vals.length ? fmt(Math.max(...vals), k) + " " + m.unit : "—";
   $("dAvg").textContent = vals.length ? fmt(vals.reduce((a, b) => a + b, 0) / vals.length, k) + " " + m.unit : "—";
   if (pts.length < 2) {
     geom = null;
-    svg.innerHTML = `<text class="empty" x="${W / 2}" y="${H / 2}" text-anchor="middle">${hist ? "Bu davr uchun ma’lumot yo‘q" : "Tarix hali kelmagan"}</text>`;
+    svg.innerHTML = `<text class="empty" x="${W / 2}" y="${H / 2}" text-anchor="middle">${hist ? "No data for this period" : "History hasn’t arrived yet"}</text>`;
     return;
   }
   const t1 = Date.now(), t0 = t1 - hours * 3600e3;
@@ -364,7 +369,7 @@ function drawDetail() {
   let g = "";
   for (let v = lo; v <= hi + 1e-9; v += tick) g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${+v.toFixed(1)}</text>`;
   const n = hours === 6 ? 4 : 5;
-  for (let i = 0; i < n; i++) { const t = t0 + (t1 - t0) * i / (n - 1); g += `<text x="${x(t)}" y="${H - 4}" text-anchor="${i ? i === n - 1 ? "end" : "middle" : "start"}">${i === n - 1 ? "Hozir" : hhmm(t)}</text>`; }
+  for (let i = 0; i < n; i++) { const t = t0 + (t1 - t0) * i / (n - 1); g += `<text x="${x(t)}" y="${H - 4}" text-anchor="${i ? i === n - 1 ? "end" : "middle" : "start"}">${i === n - 1 ? "Now" : hhmm(t)}</text>`; }
   if (k === "soil" && st.threshold != null) g += `<line class="thr" x1="${L}" x2="${W - R}" y1="${y(st.threshold)}" y2="${y(st.threshold)}"/>`;
   const d = pathOf(pts, x, y), last = pts[pts.length - 1];
   svg.innerHTML = `<defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".28"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>${g}
@@ -411,6 +416,39 @@ document.querySelectorAll(".seg button").forEach(b => b.onclick = () => {
 });
 if (META[location.hash.slice(1)]) { history.replaceState({k: location.hash.slice(1)}, ""); openDetail(location.hash.slice(1), false); }
 setInterval(() => { sparks(); if (cur) drawDetail(); }, 60000);
+// ---------- Скругления как у Apple (continuous corners / squircle) ----------
+// Тот же принцип, что в iOS и Figma «corner smoothing 60%»: угол переходит в прямую плавно, без излома.
+function squirclePath(w, h, r, s = 0.6) {
+  r = Math.min(r, w / 2, h / 2);
+  let p = (1 + s) * r; const maxP = Math.min(w, h) / 2;
+  if (p > maxP) { s = Math.max(0, Math.min(maxP / r - 1, s)); p = maxP; }
+  const rad = a => a * Math.PI / 180, arc = 90 * (1 - s);
+  const L = Math.sin(rad(arc / 2)) * r * Math.SQRT2, alpha = (90 - arc) / 2;
+  const p34 = r * Math.tan(rad(alpha / 2)), beta = 45 * s;
+  const c = p34 * Math.cos(rad(beta)), d = c * Math.tan(rad(beta));
+  const b = (p - L - c - d) / 3, a = 2 * b, f = n => +n.toFixed(2);
+  const [A, B, Cc, D, Lr, R] = [a, b, c, d, L, r].map(f), ABC = f(a + b + c), BC = f(b + c), AB = f(a + b);
+  return `M${f(w - p)} 0c${A} 0 ${AB} 0 ${ABC} ${D}a${R} ${R} 0 0 1 ${Lr} ${Lr}c${D} ${Cc} ${D} ${BC} ${D} ${ABC}` +
+    `L${w} ${f(h - p)}c0 ${A} 0 ${AB} ${-D} ${ABC}a${R} ${R} 0 0 1 ${-Lr} ${Lr}c${-Cc} ${D} ${-BC} ${D} ${-ABC} ${D}` +
+    `L${f(p)} ${h}c${-A} 0 ${-AB} 0 ${-ABC} ${-D}a${R} ${R} 0 0 1 ${-Lr} ${-Lr}c${-D} ${-Cc} ${-D} ${-BC} ${-D} ${-ABC}` +
+    `L0 ${f(p)}c0 ${-A} 0 ${-AB} ${D} ${-ABC}a${R} ${R} 0 0 1 ${Lr} ${-Lr}c${Cc} ${-D} ${BC} ${-D} ${ABC} ${-D}Z`;
+}
+const SQ = ".sq,.bar,.bar .ico,.hero,.hero .screen,.banner,.metric,.water,.btn,.back,.nowc,.seg,.seg button,.chart,.trio,dialog,dialog input,.dl button";
+const sqRO = new ResizeObserver(es => es.forEach(e => {
+  const el = e.target, w = el.offsetWidth, hh = el.offsetHeight, r = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+  if (w && hh && r) el.style.clipPath = `path("${squirclePath(w, hh, r * 1.12)}")`;
+}));
+document.querySelectorAll(SQ).forEach(el => sqRO.observe(el));
+
+// ---------- Лицо горшка (тот же рендер, что на экране устройства) ----------
+const faceCtx = $("face").getContext("2d");
+(function faceLoop() {
+  if (!cur && !document.hidden) {
+    const i = FaceVec.MOODS.indexOf(connected && online && st.mood ? st.mood : "SLEEP");
+    FaceVec.draw(faceCtx, i < 0 ? 0 : i, performance.now() / 1000, null);
+  }
+  requestAnimationFrame(faceLoop);
+})();
 render();
 </script>
 </body>
