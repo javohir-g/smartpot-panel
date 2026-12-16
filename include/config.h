@@ -5,10 +5,7 @@
 #define AP_SSID        "SmartPot"
 #define AP_PASSWORD    "smartpot123"
 
-#define PIN_BUTTON      9
-
 #define PIN_TOUCH       21
-#define TOUCH_ACTIVE_LEVEL HIGH
 #define PIN_SOIL        1
 #define PIN_DHT         2
 #define DHT_TYPE        DHT11
@@ -29,8 +26,6 @@
 #define HAS_DHT          1
 #define HAS_PUMP         0
 #define HAS_BATTERY      0
-#define HAS_TOUCH        1
-#define HAS_MQTT         1
 
 #define HISTORY_STEP_S   300
 #define HISTORY_LEN      288
