@@ -1,5 +1,3 @@
-
-
 #include "info_panel.h"
 #include "config.h"
 #include "plant.h"
@@ -12,10 +10,9 @@
 #include <time.h>
 
 namespace info {
-
-static const int Y0 = FACE_AREA_Y + FACE_AREA_H;   
-static const int W = 170, H = 320 - Y0;            
-static const int P_WATERING = 100;                 
+static const int Y0 = FACE_AREA_Y + FACE_AREA_H;
+static const int W = 170, H = 320 - Y0;
+static const int P_WATERING = 100;
 
 static constexpr uint16_t RGB(uint8_t r, uint8_t g, uint8_t b) {
   return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
@@ -27,14 +24,9 @@ static const uint16_t C_BG = 0, C_TILE = RGB(28, 28, 30), C_TRACK = RGB(58, 58, 
 
 static TFT_eSprite* spr = nullptr;
 static int cur = P_SENSORS, shown = -1, rotS = 10;
-static uint8_t mask = (1 << P_COUNT) - 1;          
+static uint8_t mask = (1 << P_COUNT) - 1;
 static uint32_t lastDraw = 0, pageAt = 0, pumpTotal = 1;
 static bool wasPumping = false;
-
-const char* pageName(int p) {
-  static const char* n[] = {"Sensors", "Clock", "Weather", "Plant", "Battery", "Wi-Fi"};
-  return (p >= 0 && p < P_COUNT) ? n[p] : "";
-}
 
 void begin() {
   Preferences p; p.begin("ui", true);
@@ -56,18 +48,14 @@ uint8_t pageMask() { return mask; }
 static int following(int p) {
   for (int i = 0; i < P_COUNT; i++) {
     p = (p + 1) % P_COUNT;
-    if (!(mask >> p & 1)) continue;                        
-    if (p == P_WEATHER && !weather::available()) continue;  
-    if (p == P_BATTERY && !plant::readings().batOk) continue; 
+    if (!(mask >> p & 1)) continue;
+    if (p == P_WEATHER && !weather::available()) continue;
+    if (p == P_BATTERY && !plant::readings().batOk) continue;
     return p;
   }
   return p;
 }
 void nextPage() { cur = following(cur); pageAt = millis(); }
-
-
-
-
 
 static const PixGlyph* glyph(char c) {
   c = toupper((unsigned char)c);
@@ -88,14 +76,13 @@ static void text(const String& s, int x, int y, int sc, uint16_t c, uint8_t alig
     const PixGlyph* g = glyph(s[i]);
     if (g)
       for (int r = 0; r < 7; r++) {
-        uint8_t b = g->rows[r] << 3; b |= b >> 1;          
+        uint8_t b = g->rows[r] << 3; b |= b >> 1;
         for (int k = 0; k <= g->w; k++)
           if (b & (0x80 >> k)) spr->fillRect(x + k * sc, y + r * sc, sc, sc, c);
       }
     x += ((g ? g->w + 1 : 3) + 1) * sc;
   }
 }
-
 
 static void icon(const PixIcon& ic, int x, int y, int s, uint16_t c) {
   for (int r = 0; r < ic.h; r++)
@@ -112,7 +99,6 @@ static void bar(int x, int y, int w, int h, float pct, uint16_t c) {
   int fw = isnan(pct) ? 0 : (int)(w * constrain(pct, 0.f, 100.f) / 100);
   if (fw >= h) spr->fillSmoothRoundRect(x, y, fw, h, h / 2, c, C_TRACK);
 }
-
 
 static void weatherIcon(int cx, int y, int s, int code, bool day, uint16_t tint = 0) {
   int x = cx - 8 * s;
@@ -138,16 +124,14 @@ static void weatherIcon(int cx, int y, int s, int code, bool day, uint16_t tint 
   }
 }
 
-static String deg(float v) {                        
+static String deg(float v) {
   int t = (int)lroundf(v);
   return (t < 0 ? String("~") + String(-t) : String(t)) + "^";
 }
 
-
-
 static void tile(int i, const PixIcon& ic, uint16_t tint, const String& value, uint16_t vc) {
   int x = i < 2 ? 6 + i * 82 : 47, y = 2 + (i / 2) * 68;
-  iconC(ic, x + 38, y + 7 + (13 - ic.h), 2, tint);           
+  iconC(ic, x + 38, y + 7 + (13 - ic.h), 2, tint);
   text(value, x + 38, y + 38, 3, vc);
 }
 
@@ -203,14 +187,14 @@ static void pagePlant() {
 
 static void pageBattery() {
   const Readings& r = plant::readings();
-  const int bw = 96, bh = 48, x = (W - bw - 8) / 2, y = 8, t = 4;   
+  const int bw = 96, bh = 48, x = (W - bw - 8) / 2, y = 8, t = 4;
   float pct = r.batOk ? r.batPct : NAN;
   uint16_t c = isnan(pct) ? C_DIM : pct < 20 ? C_RED : pct < 50 ? C_YELLOW : C_GREEN;
   uint16_t frame = isnan(pct) ? C_DIM : C_WHITE;
   spr->fillRect(x, y, bw, bh, frame);
   spr->fillRect(x + t, y + t, bw - 2 * t, bh - 2 * t, C_BG);
   spr->fillRect(x + bw, y + 14, 8, bh - 28, frame);
-  if (!isnan(pct)) {                                 
+  if (!isnan(pct)) {
     int iw = bw - 4 * t, seg = (int)ceilf(pct / 10), sw = iw / 10;
     for (int i = 0; i < seg; i++) spr->fillRect(x + 2 * t + i * sw, y + 2 * t, sw - 2, bh - 4 * t, c);
   }
@@ -223,7 +207,7 @@ static void pageWifi() {
   bool on = web::online();
   int rssi = on ? WiFi.RSSI() : -127;
   int lvl = !on ? 0 : rssi > -55 ? 4 : rssi > -65 ? 3 : rssi > -75 ? 2 : 1;
-  for (int i = 0; i < 4; i++) {                      
+  for (int i = 0; i < 4; i++) {
     int h = 12 + i * 10;
     spr->fillRect(52 + i * 18, 50 - h, 12, h, i < lvl ? (lvl == 1 ? C_ORANGE : C_WHITE) : C_TRACK);
   }
@@ -243,7 +227,7 @@ static void pageWatering() {
   bar(15, 102, 140, 12, done, C_BLUE);
 }
 
-static void dots() {                       
+static void dots() {
   int list[P_COUNT], n = 0;
   for (int i = 0; i < P_COUNT; i++) if ((mask >> i & 1) || i == cur) list[n++] = i;
   if (n < 2) return;
@@ -279,7 +263,7 @@ void draw(TFT_eSPI& tft, bool force) {
   }
   if (!pumping) dots();
 
-  if (changed && !force && shown >= 0) {          
+  if (changed && !force && shown >= 0) {
     for (int k = 1; k <= 8; k++) {
       float e = 1 - powf(1 - k / 8.f, 3);
       spr->pushSprite((int)(W * (1 - e)), Y0);
@@ -288,5 +272,4 @@ void draw(TFT_eSPI& tft, bool force) {
   } else spr->pushSprite(0, Y0);
   shown = want;
 }
-
-}  
+}

@@ -1,4 +1,4 @@
-
+// Сгенерировано tools/gen_icons.py — не править вручную.
 #pragma once
 #include <stdint.h>
 
@@ -78,22 +78,6 @@ static const char* const IC_CAL_ROWS[] = {
 };
 static const PixIcon IC_CAL = {10, 8, IC_CAL_ROWS};
 
-static const char* const IC_LEAF_ROWS[] = {
-  "........####",
-  "......######",
-  "....########",
-  "...######.##",
-  "..######.###",
-  "..#####.####",
-  ".#####.#####",
-  ".####.#####.",
-  ".###.#####..",
-  ".##.####....",
-  "#.#.........",
-  "#...........",
-};
-static const PixIcon IC_LEAF = {12, 12, IC_LEAF_ROWS};
-
 static const char* const IC_CLOUD_ROWS[] = {
   "......####......",
   "....########....",
@@ -130,7 +114,7 @@ static const char* const IC_BOLT_ROWS[] = {
 };
 static const PixIcon IC_BOLT = {5, 6, IC_BOLT_ROWS};
 
-struct PixGlyph { char c; uint8_t w; uint8_t rows[7]; };   
+struct PixGlyph { char c; uint8_t w; uint8_t rows[7]; };   // бит 4 — левый столбец
 static const PixGlyph PIX_FONT[] = {
   {'0', 5, {14, 17, 19, 21, 25, 17, 14}},
   {'1', 3, {8, 24, 8, 8, 8, 8, 28}},
@@ -181,7 +165,7 @@ static const PixGlyph PIX_FONT[] = {
 };
 static const int PIX_FONT_N = sizeof(PIX_FONT) / sizeof(PIX_FONT[0]);
 
-
+// Цвета букв (RGB565): y, w, b, t, o, g, k
 static inline uint16_t icPal(char c) {
   switch (c) {
     case 'y': return 0xFEA1;

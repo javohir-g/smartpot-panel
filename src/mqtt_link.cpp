@@ -5,7 +5,7 @@
 #include <WiFi.h>
 #include <WiFiClient.h>
 #include <PubSubClient.h>
-#define ARDUINOJSON_USE_LONG_LONG 1   
+#define ARDUINOJSON_USE_LONG_LONG 1
 #include <ArduinoJson.h>
 #include <Preferences.h>
 #include <mbedtls/md.h>
@@ -16,17 +16,16 @@
 #include "web.h"
 
 namespace mqtt_link {
-
 static const char* const T_STATUS = MQTT_BASE_TOPIC "/status";
 static const char* const T_STATE  = MQTT_BASE_TOPIC "/state";
 static const char* const T_SENSOR = MQTT_BASE_TOPIC "/sensor";
 static const char* const T_CMD    = MQTT_BASE_TOPIC "/cmd";
 static const char* const T_HIST   = MQTT_BASE_TOPIC "/history";
 
-static const uint32_t RETRY_MIN_MS  = 5000;    
-static const uint32_t RETRY_MAX_MS  = 60000;   
-static const uint32_t CHECK_MS      = 2000;    
-static const uint32_t HEARTBEAT_MS  = 60000;   
+static const uint32_t RETRY_MIN_MS  = 5000;
+static const uint32_t RETRY_MAX_MS  = 60000;
+static const uint32_t CHECK_MS      = 2000;
+static const uint32_t HEARTBEAT_MS  = 60000;
 static const long long CMD_MAX_AGE_MS = 120000;
 
 static WiFiClient net;
@@ -36,11 +35,7 @@ static uint32_t lastTry = 0, retryMs = RETRY_MIN_MS, lastCheck = 0;
 static uint32_t stateAt = 0, sensorAt = 0;
 static String sentState, sentSensor, clientId;
 static uint32_t sentHistT = 0;
-static long long lastCmdTs = 0;               
-
-bool connected() { return up; }
-
-
+static long long lastCmdTs = 0;
 
 static void publish(const char* topic, const String& s) {
   if (!mq.publish(topic, s.c_str(), true)) Serial.printf("[mqtt] не удалось отправить в %s\n", topic);
@@ -57,7 +52,7 @@ static String buildState() {
   d["pumpAvailable"] = plant::pumpAvailable();
   d["waterCount"] = plant::waterCount();
   int32_t ago = plant::lastWateredAgoS();
-  if (ago >= 0) d["lastWateredS"] = ago / 60 * 60;   
+  if (ago >= 0) d["lastWateredS"] = ago / 60 * 60;
   else d["lastWateredS"] = nullptr;
   String s; serializeJson(d, s); return s;
 }
@@ -73,7 +68,6 @@ static String buildSensor() {
   if (r.batOk) d["battery"] = (int)lroundf(r.batPct); else d["battery"] = nullptr;
   String s; serializeJson(d, s); return s;
 }
-
 
 // История датчиков (точка раз в HISTORY_STEP_S, до HISTORY_LEN точек):
 // {"now":<unix-время или 0>,"step":300,"ago":[сек назад...],"soil":[...],"temp":[...],"hum":[...]}
@@ -117,8 +111,6 @@ static void report(bool force) {
   publishHistory(force);
 }
 
-
-
 static long long nowMs() {
   struct timeval tv; gettimeofday(&tv, nullptr);
   return (long long)tv.tv_sec * 1000 + tv.tv_usec / 1000;
@@ -130,7 +122,6 @@ static void hmacHex(const char* msg, char out[65]) {
                   strlen(DEVICE_TOKEN), (const uint8_t*)msg, strlen(msg), mac);
   for (int i = 0; i < 32; i++) snprintf(out + i * 2, 3, "%02x", mac[i]);
 }
-
 
 static bool sameSecret(const char* a, const char* b) {
   size_t n = strlen(a);
@@ -185,14 +176,12 @@ static void handleCommand(const byte* payload, unsigned int len) {
     plant::saveSettings();
     plant::logEvent("Автополив %s по MQTT", on ? "вкл" : "выкл");
   }
-  report(false);   
+  report(false);
 }
 
 static void onMessage(char* topic, byte* payload, unsigned int len) {
   if (!strcmp(topic, T_CMD)) handleCommand(payload, len);
 }
-
-
 
 void begin() {
   Preferences p; p.begin("mqtt", true); lastCmdTs = (long long)p.getULong64("ts", 0); p.end();
@@ -200,7 +189,7 @@ void begin() {
   mq.setServer(MQTT_HOST, MQTT_PORT);
   mq.setCallback(onMessage);
   mq.setBufferSize(512);
-  mq.setKeepAlive(15);       
+  mq.setKeepAlive(15);
   mq.setSocketTimeout(3);
   Serial.printf("[mqtt] брокер %s:%d, топики %s/...\n", MQTT_HOST, MQTT_PORT, MQTT_BASE_TOPIC);
 }
@@ -208,7 +197,6 @@ void begin() {
 void loop() {
   if (!web::online()) {
     if (up) {
-      
       net.stop(); up = false; failLogged = false;
       Serial.println("[mqtt] отключён: нет Wi-Fi");
     }
@@ -236,13 +224,11 @@ void loop() {
   mq.publish(T_STATUS, "online", true);
   report(true);
 }
-
-}  
+}
 
 #else
 namespace mqtt_link {
 void begin() {}
 void loop() {}
-bool connected() { return false; }
 }
 #endif

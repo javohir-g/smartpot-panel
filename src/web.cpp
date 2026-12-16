@@ -3,45 +3,43 @@
 #include "plant.h"
 #include "info_panel.h"
 #include "weather.h"
-#include "web_page.h"     
+#include "web_page.h"
 #include <WiFi.h>
 #include <WebServer.h>
 #include <DNSServer.h>
 #include <ESPmDNS.h>
 #include <time.h>
 #include <Preferences.h>
-#include <qrcode.h>       
+#include <qrcode.h>
 
 namespace web {
-
 static WebServer server(80);
 static DNSServer dns;
-
 
 enum WState { W_SETUP, W_CONNECTING, W_ONLINE };
 static WState wstate = W_SETUP;
 static String staSsid, staPass, failReason;
-static String prevSsid, prevPass, lastFail;     
+static String prevSsid, prevPass, lastFail;
 static bool apOn = false;
 static uint32_t connectStart = 0, apOffAt = 0, addrUntil = 0, lastRetry = 0, forgetAt = 0;
 static uint32_t screenVer = 1, drawnVer = 0;
 
-static const uint32_t CONNECT_TIMEOUT_MS = 20000;   
-static const uint32_t AP_LINGER_MS       = 120000;  
-static const uint32_t RETRY_MS           = 60000;   
-static const uint32_t ADDRESS_SHOW_MS    = 20000;   
+static const uint32_t CONNECT_TIMEOUT_MS = 20000;
+static const uint32_t AP_LINGER_MS       = 120000;
+static const uint32_t RETRY_MS           = 60000;
+static const uint32_t ADDRESS_SHOW_MS    = 20000;
 
 static void bump() { screenVer++; }
 
 bool online() { return wstate == W_ONLINE && WiFi.status() == WL_CONNECTED; }
-String address() { return "http://" + WiFi.localIP().toString(); }
+static String address() { return "http://" + WiFi.localIP().toString(); }
 void showAddress(uint32_t ms) { addrUntil = millis() + ms; bump(); }
 
 static void startAP() {
   if (apOn) return;
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(AP_SSID, AP_PASSWORD);
-  dns.start(53, "*", WiFi.softAPIP());          
+  dns.start(53, "*", WiFi.softAPIP());
   apOn = true; apOffAt = 0;
   Serial.printf("Настройка Wi-Fi: сеть %s, пароль %s, http://%s\n", AP_SSID, AP_PASSWORD,
                 WiFi.softAPIP().toString().c_str());
@@ -95,12 +93,11 @@ static void onConnected() {
   Serial.printf("Панель: %s  или  http://smartpot.local\n", address().c_str());
 }
 
-
 static TFT_eSPI* qrTft; static int qrX, qrY, qrBox;
 static void qrDisplay(esp_qrcode_handle_t q) {
   int n = esp_qrcode_get_size(q), m = qrBox / (n + 4), size = m * (n + 4);
   int x0 = qrX + (qrBox - size) / 2, y0 = qrY + (qrBox - size) / 2;
-  qrTft->fillRect(x0, y0, size, size, TFT_WHITE);              
+  qrTft->fillRect(x0, y0, size, size, TFT_WHITE);
   for (int y = 0; y < n; y++)
     for (int x = 0; x < n; x++)
       if (esp_qrcode_get_module(q, x, y)) qrTft->fillRect(x0 + (x + 2) * m, y0 + (y + 2) * m, m, m, TFT_BLACK);
@@ -126,7 +123,6 @@ bool drawScreen(TFT_eSPI& tft) {
   if (drawnVer == screenVer) return true;
   drawnVer = screenVer;
 
-  
   const uint16_t green = tft.color565(70, 200, 90), dim = tft.color565(120, 120, 120), warn = tft.color565(240, 170, 40);
   const int cx = tft.width() / 2;
   tft.fillScreen(TFT_BLACK);
@@ -165,7 +161,6 @@ bool drawScreen(TFT_eSPI& tft) {
   return true;
 }
 
-
 static void num(String& j, float v, int digits = 1) {
   if (isnan(v)) j += "null"; else j += String(v, digits);
 }
@@ -196,18 +191,14 @@ static void handleState() {
   j += ",\"gag\":"; j += currentGag();
   j += ",\"gagT\":"; j += gagElapsedMs();
 
-
   j += ",\"has\":{\"soil\":"; j += HAS_SOIL ? "true" : "false";
   j += ",\"air\":";   j += HAS_DHT ? "true" : "false";
   j += ",\"pump\":";  j += plant::pumpAvailable() ? "true" : "false";
-  j += ",\"bat\":";   j += HAS_BATTERY ? "true" : "false";
   j += "}";
 
   j += ",\"soil\":"; num(j, r.soilOk ? r.soilPct : NAN);
-  j += ",\"soilRaw\":"; j += r.soilOk ? r.soilRaw : -1;
   j += ",\"temp\":"; num(j, r.tempC);
   j += ",\"hum\":"; num(j, r.airHumPct, 0);
-  j += ",\"err\":"; j += r.sensorError ? "true" : "false";
 
   j += ",\"pump\":{\"on\":"; j += plant::pumping() ? "true" : "false";
   j += ",\"left\":"; j += plant::pumpLeftMs();
@@ -236,7 +227,6 @@ static void handleState() {
   j += ",\"screen\":{\"page\":"; j += info::page();
   j += ",\"rot\":"; j += info::rotate();
   j += ",\"mask\":"; j += info::pageMask();
-  j += ",\"city\":"; str(j, weather::city().c_str());
   j += "}";
 
   const WeatherNow& real = weather::simulated() ? WeatherNow{false} : weather::now();
@@ -328,7 +318,6 @@ static void handleCalibrate() {
   reply(plant::calibrate(dry) ? nullptr : "датчик почвы не подключён (HAS_SOIL 0 в config.h)");
 }
 
-
 static void handleScreen() {
   if (server.hasArg("mask")) info::setMask(server.arg("mask").toInt());
   if (server.hasArg("rot"))  info::setRotate(server.arg("rot").toInt());
@@ -339,7 +328,6 @@ static void handleScreen() {
   }
   reply(nullptr);
 }
-
 
 static float argF(const char* k, float def) {
   if (!server.hasArg(k)) return def;
@@ -363,7 +351,6 @@ static void handleSim() {
   weather::setSim(wOn, isnan(wt) ? 20 : wt, wc, wd);
   reply(nullptr);
 }
-
 
 static void handleGeocode() {
   String q = server.arg("q"); q.trim();
@@ -405,8 +392,6 @@ static void handleMood() {
   reply(nullptr);
 }
 
-
-
 static String scanCache = "[]";
 static void handleScan() {
   int n = WiFi.scanComplete();
@@ -441,7 +426,7 @@ static void handleWifiSet() {
   if (wstate == W_ONLINE) { prevSsid = staSsid; prevPass = staPass; }
   lastFail = "";
   reply(nullptr);
-  delay(100);                                     
+  delay(100);
   startConnect(ss, server.arg("pass"));
 }
 
@@ -471,7 +456,6 @@ void begin() {
   else { startAP(); wstate = W_SETUP; }
   WiFi.setSleep(false);
 
-  
   server.on("/", HTTP_GET, [] { sendPage(viaAP() && wstate != W_ONLINE ? SETUP_HTML : PANEL_HTML); });
   server.on("/panel", HTTP_GET, [] { sendPage(PANEL_HTML); });
   server.on("/setup", HTTP_GET, [] { sendPage(SETUP_HTML); });
@@ -493,7 +477,6 @@ void begin() {
   server.on("/api/wifi", HTTP_POST, handleWifiSet);
   server.on("/api/wifi/forget", HTTP_POST, handleForget);
   server.onNotFound([] {
-    
     if (apOn) {
       server.sendHeader("Location", "http://" + WiFi.softAPIP().toString() + "/", true);
       server.send(302, "text/plain", "");
@@ -515,7 +498,7 @@ void loop() {
       else if (now - connectStart > CONNECT_TIMEOUT_MS) {
         failReason = WiFi.status() == WL_NO_SSID_AVAIL ? "сеть не найдена" : "не удалось подключиться — проверьте пароль";
         Serial.printf("Wi-Fi: %s\n", failReason.c_str());
-        if (prevSsid.length()) {                       
+        if (prevSsid.length()) {
           lastFail = "«" + staSsid + "»: " + failReason;
           plant::logEvent("Wi-Fi: не вышло, назад к %s", prevSsid.c_str());
           String s = prevSsid, p = prevPass; prevSsid = "";
@@ -528,8 +511,7 @@ void loop() {
       }
       break;
     case W_SETUP:
-      
-      
+
       if (staSsid.length() && WiFi.softAPgetStationNum() == 0 && now - lastRetry > RETRY_MS) {
         lastRetry = now; WiFi.begin(staSsid.c_str(), staPass.c_str());
       }
@@ -540,5 +522,4 @@ void loop() {
       break;
   }
 }
-
-}  
+}

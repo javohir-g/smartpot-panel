@@ -6,19 +6,18 @@
 #include <time.h>
 
 namespace weather {
-
-static int tz = 300;                         
+static int tz = 300;
 static float la = NAN, lo = NAN;
 static String place;
-static WeatherNow cur = {false, NAN, NAN, NAN, -1, true, 0};
-static WeatherNow simW = {true, 20, NAN, NAN, 2, true, 0};
+static WeatherNow cur = {false, NAN, -1, true, 0};
+static WeatherNow simW = {true, 20, 2, true, 0};
 static bool simOn = false;
 static volatile bool busy = false, want = true;
 static uint32_t lastTry = 0, lastNtp = 0;
 static bool ntpStarted = false;
 
-static const uint32_t REFRESH_MS = 15 * 60 * 1000UL;   
-static const uint32_t RETRY_MS   = 60 * 1000UL;        
+static const uint32_t REFRESH_MS = 15 * 60 * 1000UL;
+static const uint32_t RETRY_MS   = 60 * 1000UL;
 
 static void load() {
   Preferences p; p.begin("svc", true);
@@ -44,7 +43,7 @@ void setTzMinutes(int m) {
   if (ntpStarted) startNtp();
 }
 
-bool hasPlace() { return !isnan(la) && !isnan(lo); }
+static bool hasPlace() { return !isnan(la) && !isnan(lo); }
 const String& city() { return place; }
 float lat() { return la; }
 float lon() { return lo; }
@@ -54,7 +53,6 @@ void setSim(bool on, float temp, int code, bool day) {
 }
 bool simulated() { return simOn; }
 bool available() { return simOn || hasPlace(); }
-void refresh() { want = true; }
 
 void setPlace(float lat, float lon, const String& c) {
   la = lat; lo = lon; place = c;
@@ -63,7 +61,6 @@ void setPlace(float lat, float lon, const String& c) {
   p.end();
   cur.ok = false; want = true;
 }
-
 
 static String httpErr;
 static bool httpGet(const String& hostPath, String& body) {
@@ -84,13 +81,12 @@ static bool httpGet(const String& hostPath, String& body) {
   return false;
 }
 
-
 static float jsonNum(const String& j, const char* section, const char* key, int index = 0) {
   int s = j.indexOf(section); if (s < 0) return NAN;
   String k = String("\"") + key + "\":";
   int p = j.indexOf(k, s); if (p < 0) return NAN;
   p += k.length();
-  if (j[p] == '[') {                            
+  if (j[p] == '[') {
     p++;
     for (int i = 0; i < index; i++) { p = j.indexOf(',', p); if (p < 0) return NAN; p++; }
   }
@@ -101,16 +97,13 @@ static void fetchTask(void*) {
   char path[200];
   snprintf(path, sizeof(path),
            "api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
-           "&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min"
-           "&timezone=auto&forecast_days=1", la, lo);
+           "&current=temperature_2m,weather_code,is_day&timezone=auto", la, lo);
   String body;
   if (httpGet(path, body)) {
     WeatherNow w;
     w.temp = jsonNum(body, "\"current\":{", "temperature_2m");
     w.code = (int)jsonNum(body, "\"current\":{", "weather_code");
     w.day  = jsonNum(body, "\"current\":{", "is_day") > 0.5f;
-    w.tmax = jsonNum(body, "\"daily\":{", "temperature_2m_max");
-    w.tmin = jsonNum(body, "\"daily\":{", "temperature_2m_min");
     w.at = millis();
     w.ok = !isnan(w.temp);
     if (w.ok) cur = w;
@@ -132,11 +125,10 @@ void loop() {
   if (xTaskCreate(fetchTask, "weather", 8192, nullptr, 1, nullptr) != pdPASS) busy = false;
 }
 
-
 static String urlEncode(const String& s) {
   String o; char b[4];
   for (uint8_t c : s) {
-    if ((c < 128 && isalnum(c)) || c == '-' || c == '_' || c == '.') o += (char)c;   
+    if ((c < 128 && isalnum(c)) || c == '-' || c == '_' || c == '.') o += (char)c;
     else { snprintf(b, sizeof(b), "%%%02X", c); o += b; }
   }
   return o;
@@ -147,7 +139,7 @@ String geocode(const String& q) {
   if (!httpGet("geocoding-api.open-meteo.com/v1/search?count=6&language=ru&format=json&name=" + urlEncode(q), body))
     return "null";
   httpErr = "";
-  
+
   String out = "[";
   int p = body.indexOf("\"results\":[");
   int n = 0;
@@ -170,7 +162,7 @@ String geocode(const String& q) {
       out += "{\"name\":" + name + ",\"lat\":" + lat + ",\"lon\":" + lon +
              ",\"admin\":" + (admin.length() ? admin : "\"\"") + ",\"country\":" + (country.length() ? country : "\"\"") + "}";
     }
-    p = e + 1;                                   
+    p = e + 1;
     while (p < (int)body.length() && isspace((uint8_t)body[p])) p++;
     if (p >= (int)body.length() || body[p] != ',') break;
   }
@@ -178,22 +170,4 @@ String geocode(const String& q) {
 }
 
 const String& lastHttpError() { return httpErr; }
-
-const char* codeText(int c) {
-  switch (c) {
-    case 0: return "Clear";
-    case 1: return "Mostly clear";
-    case 2: return "Partly cloudy";
-    case 3: return "Overcast";
-    case 45: case 48: return "Fog";
-    case 51: case 53: case 55: case 56: case 57: return "Drizzle";
-    case 61: case 63: case 65: case 66: case 67: return "Rain";
-    case 71: case 73: case 75: case 77: return "Snow";
-    case 80: case 81: case 82: return "Showers";
-    case 85: case 86: return "Snow showers";
-    case 95: case 96: case 99: return "Thunderstorm";
-  }
-  return "-";
 }
-
-}  

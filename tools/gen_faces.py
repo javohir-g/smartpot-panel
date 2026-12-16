@@ -14,9 +14,7 @@
 
 
 import json, math, os, re, sys
-import numpy as np
 from PIL import Image, ImageDraw
-from scipy.ndimage import distance_transform_edt
 
 DCOLS, DROWS = 60, 60        
 COLS, ROWS = 56, 56          
@@ -32,8 +30,6 @@ MY = 48
 STROKE = 3.0                 
 FISHEYE_K = 0.50             
 FISH_SRC = 1.15              
-SDF_N = 72                   
-SDF_Q = 32                   
 
 
 def fisheye_cell(c, r):
@@ -55,41 +51,34 @@ def fisheye_cell(c, r):
 
 
 class Canvas:
-    """Растр для LED-матрицы и поля расстояний + запись фигур (ops) для web/face.js.
+    """Растр для LED-матрицы.
     ox — сдвиг рисунка по x (кадр «дрожи»)."""
     def __init__(self, ox=0):
         self.im = Image.new("L", (DCOLS * SS, DROWS * SS), 0)
         self.d = ImageDraw.Draw(self.im)
-        self.ox, self.ops = ox, []
+        self.ox = ox
 
     def p(self, x, y):
         return ((x + self.ox) * SS, (y - YSHIFT) * SS)
 
-    def q(self, x, y):                 
-        return [round(x + self.ox, 2), round(y - YSHIFT, 2)]
-
     
     def rect(self, x0, y0, x1, y1, r=0, on=True):
         col = 255 if on else 0
-        self.ops.append(["r", *self.q(x0, y0), *self.q(x1, y1), round(r, 2), int(on)])
         if r: self.d.rounded_rectangle([*self.p(x0, y0), *self.p(x1, y1)], radius=r * SS, fill=col)
         else: self.d.rectangle([*self.p(x0, y0), *self.p(x1, y1)], fill=col)
 
-    def oval(self, cx, cy, rx, ry, on=True, rec=True):
-        if rec: self.ops.append(["o", *self.q(cx, cy), round(rx, 2), round(ry, 2), int(on)])
+    def oval(self, cx, cy, rx, ry, on=True):
         self.d.ellipse([*self.p(cx - rx, cy - ry), *self.p(cx + rx, cy + ry)], fill=255 if on else 0)
 
     def poly(self, pts, on=True):
-        self.ops.append(["p", [self.q(x, y) for x, y in pts], int(on)])
         self.d.polygon([self.p(x, y) for x, y in pts], fill=255 if on else 0)
 
     
     def line(self, pts, w=STROKE, on=True):
         col = 255 if on else 0
-        self.ops.append(["l", [self.q(x, y) for x, y in pts], round(w, 2), int(on)])
         self.d.line([self.p(x, y) for x, y in pts], fill=col, width=round(w * SS), joint="curve")
         for x, y in pts:
-            self.oval(x, y, w / 2, w / 2, on, rec=False)
+            self.oval(x, y, w / 2, w / 2, on)
 
     def arc(self, cx, cy, rx, ry, a0, a1, w=STROKE, on=True):
         """Дуга эллипса. Углы в градусах: 0 — вправо, 90 — вниз."""
@@ -100,7 +89,6 @@ class Canvas:
 
     def chord(self, x0, y0, x1, y1, on=True):
         """Нижняя половина эллипса в рамке (рот «D»)."""
-        self.ops.append(["c", *self.q(x0, y0), *self.q(x1, y1), int(on)])
         self.d.chord([*self.p(x0, y0), *self.p(x1, y1)], 0, 180, fill=255 if on else 0)
 
     def ring(self, cx, cy, rx, ry, w=STROKE):
@@ -123,16 +111,6 @@ class Canvas:
         """Капля острым концом вверх."""
         self.oval(cx, cy, r, r, on)
         self.poly([(cx - r * 0.92, cy - r * 0.35), (cx + r * 0.92, cy - r * 0.35), (cx, cy - r * 2.3)], on)
-
-    def sdf(self):
-        """Знаковое расстояние до края (минус — внутри) в узлах SDF_N x SDF_N, в 1/SDF_Q клетки."""
-        m = np.array(self.im) >= 128
-        inside, outside = distance_transform_edt(m), distance_transform_edt(~m)
-        sd = np.where(m, -(inside - 0.5), outside - 0.5)            
-        cell = DCOLS * SS / SDF_N
-        idx = np.clip(np.round((np.arange(SDF_N) + 0.5) * cell - 0.5).astype(int), 0, DCOLS * SS - 1)
-        v = sd[np.ix_(idx, idx)] / cell * SDF_Q
-        return np.clip(np.round(v), -127, 127).astype(np.int8)
 
     def rows(self):
         
@@ -464,12 +442,12 @@ NO_MOTION = ("none", 0, 0, "none", 0, 0)
 CELL_D = DCOLS / COLS                         
 
 def render(name, blink=False):
-    """Кадр: строки LED-матрицы, поле расстояний, фигуры. «>» в конце — сдвиг на клетку вправо."""
+    """Кадр: строки LED-матрицы. «>» в конце — сдвиг на клетку вправо."""
     shift = name.endswith(">")
     c = Canvas(CELL_D if shift else 0)
     ART[name[:-1] if shift else name](c, blink)
     rows = shifted(Canvas_rows(name[:-1], blink), 1) if shift else c.rows()
-    return rows, c.sdf(), c.ops
+    return rows
 
 def Canvas_rows(name, blink):                
     c = Canvas(); ART[name](c, blink); return c.rows()
@@ -480,7 +458,7 @@ def shifted(rows, dx):
 frames, index = [], {}
 def frame_id(name):
     if name not in index:
-        index[name] = len(frames); frames.append((name, *render(name)))
+        index[name] = len(frames); frames.append((name, render(name)))
     return index[name]
 
 moods = []
@@ -489,8 +467,8 @@ for mid, fr, ms, bl in MOODS:
     bid = 255
     if bl:
         b = render(fr[0], blink=True)
-        if b[0] != frames[ids[0]][1]:
-            bid = len(frames); frames.append((fr[0] + " (моргает)", *b))
+        if b != frames[ids[0]][1]:
+            bid = len(frames); frames.append((fr[0] + " (моргает)", b))
     moods.append((mid, ids, ms, bid))
 
 gags = [(gid, [(frame_id(n), ms, mo or NO_MOTION) for n, ms, mo in steps]) for gid, steps in GAGS]
@@ -499,69 +477,8 @@ def bits(rows):
     assert len(rows) == ROWS and all(len(r) == COLS for r in rows)
     return [sum(1 << c for c, ch in enumerate(r) if ch == "#") for r in rows]
 
-def fish_lut(n=1024):
-    """Таблица «рыбьего глаза» как в прошивке: по r^2 (Q4, шаг 4096) -> inv (во сколько раз
-    ближе к центру брать точку рисунка) и mag (местное увеличение). inv = 0 — за краем линзы."""
-    K, R = FISHEYE_K, AREA_W * 16 / 2
-    fwd = lambda b: b * (1 + K) / (1 + K * b * b)
-    b_max = min(1 / math.sqrt(K), 3.0) if K > 0 else 3.0
-    inv, mag = [], []
-    for i in range(n):
-        o = math.sqrt((i + 0.5) * 4096) / R
-        if K <= 0: inv.append(round(4096 * FISH_SRC)); mag.append(round(256 / FISH_SRC)); continue
-        if o >= fwd(b_max): inv.append(0); mag.append(256); continue
-        lo, hi = 0.0, b_max
-        for _ in range(40):
-            m = (lo + hi) / 2
-            lo, hi = (m, hi) if fwd(m) < o else (lo, m)
-        b = (lo + hi) / 2
-        inv.append(round(b / o * FISH_SRC * 4096)); mag.append(round((1 + K) / (1 + K * b * b) / FISH_SRC * 256))
-    return inv, mag
-
-GLOW_PX = 2.6                
-GLOW_MAX = 120               
-GLOW_D_MAX = 100             
-
-def glow_lut():
-    """Яркость свечения по расстоянию от края, шаг 1/16 px, до 10 px (как в прошивке)."""
-    return [0 if i >= 150 else round(GLOW_MAX * math.exp(-(i / 16) / GLOW_PX)) for i in range(160)]
-
-def palette(rgb):
-    """Яркость 0..255 -> цвет: тёмный оттенок -> чистый цвет -> ядро линии светлее (неон)."""
-    out = []
-    for i in range(256):
-        t = i / 255; wh = max(0.0, (t - 0.75) / 0.25) * 0.3
-        out.append(tuple(round(min(255, ch * t + (255 - ch * t) * wh)) for ch in rgb))
-    return out
-
-def smooth_image(sdf, dx=0, dy=0):
-    """Гладкое лицо 170x170 так же, как рисует прошивка (drawMood при FACE_STYLE_PIXEL=0)."""
-    inv, mag = fish_lut()
-    inv, mag = np.array(inv), np.array(mag)
-    W = AREA_W; c = W * 16 // 2
-    y, x = np.mgrid[0:W, 0:W]
-    ox, oy = x * 16 + 8 - c, y * 16 + 8 - c
-    idx = np.minimum((ox * ox + oy * oy) >> 12, len(inv) - 1)
-    sx = c + ((ox * inv[idx]) >> 12) - dx; sy = c + ((oy * inv[idx]) >> 12) - dy
-    um = round(16 * SDF_N / W * 256)
-    u, v = ((sx * um) >> 8) - 128, ((sy * um) >> 8) - 128
-    iu, iv, fu, fv = u >> 8, v >> 8, u & 255, v & 255
-    ok = (iu >= 0) & (iv >= 0) & (iu < SDF_N - 1) & (iv < SDF_N - 1) & (inv[idx] > 0)
-    iu, iv = np.clip(iu, 0, SDF_N - 2), np.clip(iv, 0, SDF_N - 2)
-    f = sdf.astype(np.int32)
-    A, B, C, D = f[iv, iu], f[iv, iu + 1], f[iv + 1, iu], f[iv + 1, iu + 1]
-    top = A * 256 + (B - A) * fu; bot = C * 256 + (D - C) * fu
-    d = top + (((bot - top) * fv) >> 8)
-    dpx = ((d * W) // (SDF_Q * SDF_N) * mag[idx]) >> 8
-    cov = np.clip(128 - dpx, 0, 255)
-    gl = np.where(d < GLOW_D_MAX * 256, np.array(glow_lut())[np.clip(dpx >> 4, 0, 159)], 0)
-    return np.where(ok, np.maximum(cov, gl), 0).astype(np.uint8)
-
-cfg = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "include", "config.h"), encoding="utf-8").read()
-PIXEL = bool(int(re.search(r"#define FACE_STYLE_PIXEL (\d)", cfg).group(1)))   
-
 def led_image(rows, rgb=(255, 255, 255)):
-    """LED-матрица 170x170 с «рыбьим глазом», как рисует прошивка при FACE_STYLE_PIXEL=1."""
+    """LED-матрица 170x170 с «рыбьим глазом», как рисует прошивка."""
     im = Image.new("RGB", (AREA_W, AREA_H), 0); d = ImageDraw.Draw(im)
     for r, row in enumerate(rows):
         for col, v in enumerate(row):
@@ -578,12 +495,9 @@ if "--sheet" in sys.argv:
     color_of = {}
     for mid, ids, ms, bid in moods:
         for k in ids + ([bid] if bid != 255 else []): color_of.setdefault(k, COLORS[mid])
-    for i, (name, rows, sdf, ops) in enumerate(frames):
+    for i, (name, rows) in enumerate(frames):
         ox, oy = (i % per) * (cw + 10), (i // per) * (ch + 24)
-        if PIXEL: sheet.paste(led_image(rows, color_of.get(i, (255, 255, 255))), (ox, oy))
-        else:
-            pal = np.array(palette(color_of.get(i, (255, 255, 255))), dtype=np.uint8)
-            sheet.paste(Image.fromarray(pal[smooth_image(sdf)], "RGB"), (ox, oy))
+        sheet.paste(led_image(rows, color_of.get(i, (255, 255, 255))), (ox, oy))
         d.text((ox + 4, oy + ch + 4), f"{i}: {name}", fill=(220, 220, 220))
     sheet.save(out)
 
@@ -596,46 +510,22 @@ h = ["// Сгенерировано tools/gen_faces.py — не править �
      f"#define FACE_COLS {COLS}", f"#define FACE_ROWS {ROWS}", f"#define FACE_FRAME_COUNT {len(frames)}",
      f"#define FACE_PITCH {PITCH}", f"#define FACE_LED {LED}",
      f"typedef {RT} face_row_t;", "",
-     "#if FACE_STYLE_PIXEL",
      "// Кадры LED-матрицы: по строке на face_row_t, бит c = столбец c",
      "static const face_row_t FACE_FRAMES[FACE_FRAME_COUNT][FACE_ROWS] = {"]
-for name, rows, sdf, ops in frames:
+for name, rows in frames:
     h.append("  {" + ", ".join(f"0x{v:0{HEXW}X}" + ("ull" if RT == "uint64_t" else "") for v in bits(rows)) + f"}},  // {name}")
-h += ["};", "#else",
-      f"// Гладкие кадры: знаковое расстояние до края фигур (минус — внутри) в узлах {SDF_N}x{SDF_N}",
-      f"// квадрата лица, в 1/{SDF_Q} клетки. Узел i — центр клетки i.",
-      f"#define FACE_SDF_N {SDF_N}", f"#define FACE_SDF_Q {SDF_Q}",
-      "static const int8_t FACE_SDF[FACE_FRAME_COUNT][FACE_SDF_N * FACE_SDF_N] = {"]
-for name, rows, sdf, ops in frames:
-    flat = sdf.flatten().tolist()
-    h.append(f"  {{  // {name}")
-    for k in range(0, len(flat), 36):
-        h.append("    " + ",".join(str(v) for v in flat[k:k + 36]) + ",")
-    h.append("  },")
-h += ["};", "#endif", "", "struct FaceAnim { uint8_t count; uint8_t frames[4]; uint16_t frameMs; uint8_t blinkFrame; };",
+h += ["};", "", "struct FaceAnim { uint8_t count; uint8_t frames[4]; uint16_t frameMs; uint8_t blinkFrame; };",
       "// По эмоциям в порядке enum Mood; blinkFrame = 255 — не моргает",
       "static const FaceAnim FACE_ANIMS[] = {"]
 for mid, ids, ms, bid in moods:
     fr = ", ".join(str(i) for i in (ids + [0] * 4)[:4])
     h.append(f"  {{{len(ids)}, {{{fr}}}, {ms}, {bid}}},  // {mid}")
 h.append("};")
-inv, mag = fish_lut()
 h += ["", "// Цвет неона по эмоциям (RGB), порядок — enum Mood",
       "static const uint8_t FACE_COLOR[][3] = {"]
 for mid, *_ in MOODS:
     h.append("  {%d, %d, %d},  // %s" % (*COLORS[mid], mid))
-h += ["};", f"#define FACE_GLOW_N 160", f"#define FACE_GLOW_D_MAX {GLOW_D_MAX}",
-      "// Свечение вокруг линий: яркость по расстоянию от края, шаг 1/16 px",
-      "static const uint8_t FACE_GLOW[FACE_GLOW_N] = {" + ",".join(map(str, glow_lut())) + "};"]
-h += ["", f"#define FACE_FISHEYE_K {FISHEYE_K:.3f}f",
-      "#if !FACE_STYLE_PIXEL",
-      "// «Рыбий глаз» гладкого лица: индекс = (dx^2 + dy^2) >> 12, dx/dy — от центра в 1/16 px.",
-      "// inv (Q12) — во сколько раз ближе к центру брать точку рисунка (0 — за краем линзы),",
-      "// mag (Q8) — местное увеличение, переводит расстояние рисунка в экранные пиксели.",
-      f"#define FACE_FISH_N {len(inv)}",
-      "static const uint16_t FACE_FISH_INV[FACE_FISH_N] = {" + ",".join(map(str, inv)) + "};",
-      "static const uint16_t FACE_FISH_MAG[FACE_FISH_N] = {" + ",".join(map(str, mag)) + "};",
-      "#endif", "",
+h += ["};", "", f"#define FACE_FISHEYE_K {FISHEYE_K:.3f}f", "",
       "enum { " + ", ".join(f"FM_{k.upper()}" for k in MOTION_KINDS) + " };",
       "// Движение лица по эмоциям: форма/амплитуда (в клетках)/период (мс) по x и по y",
       "struct FaceMotion { uint8_t kindX; float ampX; uint16_t perX; uint8_t kindY; float ampY; uint16_t perY; };",
@@ -663,12 +553,9 @@ open(os.path.join(root, "include", "faces_art.h"), "w", encoding="utf-8", newlin
 
 
 js = "// Сгенерировано tools/gen_faces.py — не править вручную." + NL
-js += "const FACE_D = %d, FACE_COLS = %d, FACE_FISHEYE_K = %.3f, FACE_FISH_SRC = %.3f;" % (DCOLS, COLS, FISHEYE_K, FISH_SRC) + NL
-js += "const FACE_OPS = " + ("[]" if PIXEL else json.dumps([ops for _, _, _, ops in frames], separators=(",", ":"))) + ";" + NL
-js += "const FACE_PIXEL = %d, FACE_PITCH = %d, FACE_LED = %d;" % (PIXEL, PITCH, LED) + NL
-js += "const FACE_FRAMES = " + (json.dumps([[format(v, "x") for v in bits(rows)] for _, rows, _, _ in frames], separators=(",", ":")) if PIXEL else "[]") + ";" + NL
+js += "const FACE_COLS = %d, FACE_FISHEYE_K = %.3f, FACE_PITCH = %d, FACE_LED = %d;" % (COLS, FISHEYE_K, PITCH, LED) + NL
+js += "const FACE_FRAMES = " + json.dumps([[format(v, "x") for v in bits(rows)] for _, rows in frames], separators=(",", ":")) + ";" + NL
 js += "const FACE_ANIMS = " + json.dumps([{"id": m, "frames": i, "ms": ms, "blink": b, "color": COLORS[m]} for m, i, ms, b in moods], separators=(",", ":")) + ";" + NL
-js += "const FACE_GLOW_PX = %.2f, FACE_GLOW_MAX = %d;" % (GLOW_PX, GLOW_MAX) + NL
 js += "const FACE_MOTION = " + json.dumps([MOTION[m] for m, *_ in MOODS], separators=(",", ":")) + ";" + NL
 js += "const FACE_GAGS = " + json.dumps([{"id": g, "steps": [[f, ms, list(mo)] for f, ms, mo in st]} for g, st in gags], separators=(",", ":")) + ";" + NL
 fj = os.path.join(root, "web", "face.js")

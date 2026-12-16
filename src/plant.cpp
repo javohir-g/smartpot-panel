@@ -5,7 +5,6 @@
 #include <stdarg.h>
 
 namespace plant {
-
 static Settings S;
 static Readings R;
 static Preferences prefs;
@@ -98,7 +97,6 @@ bool calibrate(bool dry) {
   return true;
 }
 
-
 static float batPctFromV(float v) {
   static const float T[][2] = {{3.00f, 0}, {3.30f, 2}, {3.40f, 5}, {3.50f, 10}, {3.60f, 20}, {3.70f, 35},
                                {3.80f, 50}, {3.90f, 65}, {4.00f, 78}, {4.10f, 90}, {4.20f, 100}};
@@ -114,7 +112,7 @@ static void readBattery() {
   uint32_t mv = 0;
   for (int i = 0; i < 8; i++) mv += analogReadMilliVolts(PIN_BATTERY);
   float v = mv / 8.0f / 1000.0f * BATTERY_DIVIDER;
-  if (v < 2.5f) return;                            
+  if (v < 2.5f) return;
   batFilt = isnan(batFilt) || fabsf(v - batFilt) > 0.3f ? v : batFilt * 0.8f + v * 0.2f;
   R.batOk = true; R.batV = batFilt; R.batPct = batPctFromV(batFilt);
 }
@@ -123,8 +121,7 @@ static void readSensors() {
   R.sensorError = false;
 
   R.soilOk = HAS_SOIL;
-  if (HAS_SOIL) { R.soilRaw = readSoilRaw(); R.soilPct = soilPctFromRaw(R.soilRaw); }
-  else          { R.soilRaw = -1; R.soilPct = NAN; }
+  R.soilPct = HAS_SOIL ? soilPctFromRaw(readSoilRaw()) : NAN;
 
   R.airOk = false; R.tempC = R.airHumPct = NAN;
   if (HAS_DHT) {
@@ -140,18 +137,18 @@ static void readSensors() {
 
   readBattery();
 
-  if (SIMV.on) {                                   
+  if (SIMV.on) {
     R.batOk = !isnan(SIMV.bat); R.batPct = SIMV.bat;
     R.batV = R.batOk ? 3.0f + 1.2f * SIMV.bat / 100 : NAN;
     R.sensorError = false;
-    R.soilOk = !isnan(SIMV.soil); R.soilRaw = -1; R.soilPct = SIMV.soil;
+    R.soilOk = !isnan(SIMV.soil); R.soilPct = SIMV.soil;
     R.airOk = !isnan(SIMV.temp) || !isnan(SIMV.hum); R.tempC = SIMV.temp; R.airHumPct = SIMV.hum;
   }
 }
 
 #if PUMP_PWM
 static const int PUMP_DUTY_MAX = 255 * PUMP_POWER_PCT / 100;
-static int pumpDuty = -1;                          
+static int pumpDuty = -1;
 static void writePumpDuty(int d) {
   if (d == pumpDuty) return;
   pumpDuty = d;
@@ -163,12 +160,11 @@ static void setPump(bool on) {
   pumpOn = on;
   if (!HAS_PUMP || (on && SIMV.on)) return;
 #if PUMP_PWM
-  if (!on) writePumpDuty(0);                       
+  if (!on) writePumpDuty(0);
 #else
   digitalWrite(PIN_PUMP, on ? PUMP_ACTIVE_LEVEL : !PUMP_ACTIVE_LEVEL);
 #endif
 }
-
 
 static void pumpRamp(uint32_t now) {
 #if PUMP_PWM
@@ -193,7 +189,7 @@ void stopPump() {
   if (!pumpOn) return;
   setPump(false);
   lastWaterEnd = millis(); everWatered = true; waterCnt++;
-  if (SIMV.on && !isnan(SIMV.soil)) {              
+  if (SIMV.on && !isnan(SIMV.soil)) {
     SIMV.soil = min(100.0f, SIMV.soil + (lastWaterEnd - pumpStart) / 1000.0f * 8);
     readSensors();
   }
@@ -218,8 +214,8 @@ PlantState state() {
   s.sensorError  = R.sensorError;
   s.pumping      = pumpOn;
   s.justWatered  = everWatered && millis() - lastWaterEnd < JUST_WATERED_MS;
-  s.soilPct      = R.soilPct;     
-  s.tempC        = R.tempC;       
+  s.soilPct      = R.soilPct;
+  s.tempC        = R.tempC;
   s.airHumPct    = R.airHumPct;
   s.thresholdPct = S.thresholdPct;
   return s;
@@ -251,7 +247,6 @@ void begin() {
 }
 
 void update(uint32_t now) {
-  
   if (pumpOn && (now - pumpStart >= pumpDur || now - pumpStart >= PUMP_MAX_SECONDS * 1000UL)) stopPump();
   pumpRamp(now);
 
@@ -259,7 +254,6 @@ void update(uint32_t now) {
     lastRead = now;
     readSensors();
 
-    
     bool cooled = !everWatered || now - lastWaterEnd >= S.cooldownMin * 60000UL;
     if (S.autoWater && pumpAvailable() && R.soilOk && !pumpOn && cooled &&
         R.soilPct < S.thresholdPct) {
@@ -270,5 +264,4 @@ void update(uint32_t now) {
 
   if (histCnt == 0 || now - lastHist >= HISTORY_STEP_S * 1000UL) { lastHist = now; addHistory(now); }
 }
-
-}  
+}

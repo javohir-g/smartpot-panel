@@ -57,12 +57,10 @@ void loop() {
   mqtt_link::loop();
   plant::update(now);
 
-  
-  
   bool pressed = digitalRead(PIN_BUTTON) == LOW || (HAS_TOUCH && digitalRead(PIN_TOUCH) == TOUCH_ACTIVE_LEVEL);
   bool btn = pressed ? LOW : HIGH;
   if (lastBtn == HIGH && btn == LOW) btnDown = now;
-  if (btn == LOW && btnDown && now - btnDown > 6000) {        
+  if (btn == LOW && btnDown && now - btnDown > 6000) {
     tft.fillScreen(TFT_BLACK); tft.setTextDatum(MC_DATUM);
     tft.setTextColor(TFT_WHITE, TFT_BLACK); tft.drawString("Wi-Fi reset", tft.width() / 2, tft.height() / 2, 4);
     web::forgetWifi();
@@ -74,14 +72,12 @@ void loop() {
   }
   lastBtn = btn;
 
-  
   static bool faceShown = false;
   if (web::drawScreen(tft)) { faceShown = false; bootAt = now; delay(10); return; }
 
   Mood m = pickMood(now);
   if (m != mood) { mood = m; Serial.printf("Эмоция %u: %s\n", mood, moodName(mood)); }
 
-  
   if (!nextGagAt) nextGagAt = now + gagPauseMs();
   if (currentGag() < 0 && (int32_t)(now - nextGagAt) >= 0) {
     if (gagAllowed(mood) && !manual) {
@@ -92,7 +88,7 @@ void loop() {
     nextGagAt = now + gagPauseMs();
   }
 
-  if (!faceShown) {                       
+  if (!faceShown) {
     tft.fillScreen(TFT_BLACK);
     resetMoodScreen();
     info::draw(tft, true);
