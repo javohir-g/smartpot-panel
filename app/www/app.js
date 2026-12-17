@@ -29,9 +29,11 @@ const C = window.POT_CONFIG;
 const Cap = window.Capacitor;
 const NativeMqtt = Cap && Cap.isNativePlatform && Cap.isNativePlatform() && Cap.registerPlugin ? Cap.registerPlugin("Mqtt") : null;
 let broker = Object.assign({url: C.url, user: C.user, pass: C.pass}, readJSON("broker", {}));
-if (/PORT/.test(broker.url)) broker.url = C.url;          // old placeholder from earlier versions
 const tcpOf = u => { const m = /^(?:mqtt|tcp):\/\/([^\s:\/]+)(?::(\d+))?\/?$/i.exec(u.trim()); return m && {host: m[1], port: +(m[2] || 1883)}; };
-const isWs = u => /^wss?:\/\/[^\s:\/]+(:\d+)?(\/|$)/i.test(u) && !/PORT/.test(u);
+const isWs = u => /^wss?:\/\/[^\s:\/]+(:\d+)?(\/|$)/i.test(u);
+// a saved address that can't work (e.g. "wss://host:port/mqtt" with the word "port") -> back to the default
+if (!isWs(broker.url) && !tcpOf(broker.url)) broker.url = C.url;
+if (NativeMqtt && isWs(broker.url) && /iotserver\.uz/.test(broker.url) && !readJSON("brokerOk", false)) broker.url = C.url;
 const brokerReady = () => isWs(broker.url) || (!!tcpOf(broker.url) && !!NativeMqtt);
 
 // ---------- Pots: any number, each on its own MQTT topic ----------
@@ -183,7 +185,7 @@ function connectBroker() {
     username: broker.user, password: broker.pass, clientId: "app-" + Math.random().toString(16).slice(2, 10),
     reconnectPeriod: 4000, connectTimeout: 10000, clean: true
   });
-  client.on("connect", () => { connected = true; subscribed.clear(); subAll(); render(); });
+  client.on("connect", () => { connected = true; LS.brokerOk = "true"; subscribed.clear(); subAll(); render(); });
   client.on("close", () => { connected = false; render(); });
   client.on("message", onMessage);
 }
