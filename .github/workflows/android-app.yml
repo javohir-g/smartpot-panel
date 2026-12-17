@@ -5,6 +5,9 @@ on:
     paths: ["app/**", ".github/workflows/android-app.yml"]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -31,3 +34,12 @@ jobs:
         with:
           name: qpot-debug-apk
           path: app/android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish APK as the "app-latest" pre-release
+        working-directory: app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk qpot.apk
+          gh release delete app-latest --yes --cleanup-tag || true
+          gh release create app-latest qpot.apk --prerelease --target "$GITHUB_SHA" \
+            --title "q.pot app (latest build)" --notes "Debug APK built from $GITHUB_SHA."

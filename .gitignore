@@ -5,3 +5,4 @@ webpanel/.git/
 __pycache__/
 phone-uploads/
 app/node_modules/
+dist/
