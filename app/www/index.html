@@ -57,6 +57,7 @@
   <img src="logo-dark.png" alt="q.pot">
   <div class="r">
    <button class="iconb" id="openSet" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+   <button class="iconb" id="scanTop" aria-label="Scan pot QR"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg></button>
    <button class="iconb lime" id="addTop" aria-label="Add pot"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
   </div>
  </div>
@@ -66,8 +67,9 @@
  <div class="empty" id="empty" hidden>
   <img src="pot.png" alt="">
   <h3>No pots yet</h3>
-  <p>Add your first smart pot. You can add more later, one for every plant.</p>
-  <button class="cta" id="addFirst">Add pot</button>
+  <p>Hold the pot's button for 2 seconds: a QR appears on its screen. Scan it to add the pot.</p>
+  <button class="scanb" id="scanFirst"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>Scan QR on the pot</button>
+  <button class="cta" id="addFirst" style="margin-top:10px;background:var(--fill);color:#fff">Add by hand</button>
  </div>
  <p class="foot">Pots are saved only on this phone.</p>
 </section>

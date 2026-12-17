@@ -84,7 +84,6 @@ $("slides").addEventListener("scroll", () => {
 }, {passive: true});
 function endIntro() {
   LS.introDone = "1"; $("intro").hidden = true;
-  if (!pots.length) editPot(-1);                // first run: straight to adding a pot
 }
 $("introNext").onclick = () => slideI < SLIDES - 1
   ? $("slides").scrollTo({left: (slideI + 1) * $("slides").clientWidth, behavior: "smooth"}) : endIntro();
@@ -412,7 +411,7 @@ function addFromLink(text) {
   return true;
 }
 
-let scanStream = null, scanTimer = 0;
+let scanStream = null, scanTimer = 0, scanFromSheet = false;
 const scanCanvas = document.createElement("canvas");
 async function startScan() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -423,7 +422,8 @@ async function startScan() {
   } catch (e) {
     alert("No access to the camera. Allow it in the phone settings, or fill in the pot by hand."); return;
   }
-  $("potDlg").close();
+  scanFromSheet = $("potDlg").open;
+  if (scanFromSheet) { $("potDlg").onclose = null; $("potDlg").close(); }
   $("scanT").textContent = "Point the camera at the QR code on the pot";
   $("scan").hidden = false;
   const v = $("scanV"); v.srcObject = scanStream; await v.play().catch(() => {});
@@ -445,12 +445,13 @@ function stopScan() {
   if (scanStream) scanStream.getTracks().forEach(t => t.stop());
   scanStream = null; $("scanV").srcObject = null; $("scan").hidden = true;
 }
-$("scanBtn").onclick = startScan;
-$("scanClose").onclick = () => { stopScan(); editPot(-1); };
+$("scanBtn").onclick = $("scanTop").onclick = $("scanFirst").onclick = startScan;
+$("scanClose").onclick = () => { stopScan(); if (scanFromSheet) editPot(-1); };
 
 // Android: the phone's own camera app can open qpot:// links straight in this app
 const CapApp = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.App;
 if (CapApp) {
+  CapApp.addListener("backButton", () => scanStream ? stopScan() : history.state ? history.back() : CapApp.exitApp());
   CapApp.addListener("appUrlOpen", e => addFromLink(e.url));
   CapApp.getLaunchUrl().then(r => r && r.url && setTimeout(() => addFromLink(r.url), 300)).catch(() => {});
 }
