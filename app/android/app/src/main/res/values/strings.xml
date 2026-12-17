@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">q.pot</string>
+    <string name="title_activity_main">q.pot</string>
+    <string name="package_name">uz.ttpu.qpot</string>
+    <string name="custom_url_scheme">uz.ttpu.qpot</string>
+</resources>
