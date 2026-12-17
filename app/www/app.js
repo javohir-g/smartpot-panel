@@ -24,8 +24,15 @@ const readJSON = (k, def) => { try { const v = JSON.parse(LS[k] || "null"); retu
 
 // ---------- Settings: broker ----------
 const C = window.POT_CONFIG;
+// Android app: plain MQTT over TCP (mqtt://host:port), like the pot itself, through the native plugin.
+// Browser: only MQTT over WebSocket (wss://host:port/path) is possible.
+const Cap = window.Capacitor;
+const NativeMqtt = Cap && Cap.isNativePlatform && Cap.isNativePlatform() && Cap.registerPlugin ? Cap.registerPlugin("Mqtt") : null;
 let broker = Object.assign({url: C.url, user: C.user, pass: C.pass}, readJSON("broker", {}));
-const brokerReady = () => /^wss?:\/\/[^\s:\/]+(:\d+)?(\/|$)/.test(broker.url);
+if (/PORT/.test(broker.url)) broker.url = C.url;          // old placeholder from earlier versions
+const tcpOf = u => { const m = /^(?:mqtt|tcp):\/\/([^\s:\/]+)(?::(\d+))?\/?$/i.exec(u.trim()); return m && {host: m[1], port: +(m[2] || 1883)}; };
+const isWs = u => /^wss?:\/\/[^\s:\/]+(:\d+)?(\/|$)/i.test(u) && !/PORT/.test(u);
+const brokerReady = () => isWs(broker.url) || (!!tcpOf(broker.url) && !!NativeMqtt);
 
 // ---------- Pots: any number, each on its own MQTT topic ----------
 let pots = readJSON("pots", []);
@@ -95,7 +102,7 @@ function renderHome() {
   $("count").textContent = pots.length ? pots.length + (pots.length === 1 ? " pot" : " pots") : "";
   $("empty").hidden = pots.length > 0;
   $("grid").hidden = !pots.length;
-  const warn = !brokerReady() ? "Set the broker's WebSocket port in Settings to see your pots."
+  const warn = !brokerReady() ? (tcpOf(broker.url) ? "In a browser the broker needs a wss:// address. Open Settings." : "Set the broker address in Settings.")
     : !connected ? "Can't reach the broker. Check the internet or Settings." : "";
   $("brokerWarn").hidden = !warn; $("brokerWarnT").textContent = warn;
   // build cards once per pot, then only update text, so the face canvases keep running
@@ -170,14 +177,36 @@ const subscribed = new Set();
 function connectBroker() {
   if (client) { client.removeAllListeners(); client.end(true); client = null; }
   connected = false; subscribed.clear();
-  if (!brokerReady() || !window.mqtt) { render(); return; }
-  client = mqtt.connect(broker.url, {
+  if (!brokerReady()) { render(); return; }
+  if (tcpOf(broker.url)) client = nativeClient(tcpOf(broker.url));
+  else if (window.mqtt) client = mqtt.connect(broker.url, {
     username: broker.user, password: broker.pass, clientId: "app-" + Math.random().toString(16).slice(2, 10),
     reconnectPeriod: 4000, connectTimeout: 10000, clean: true
   });
   client.on("connect", () => { connected = true; subscribed.clear(); subAll(); render(); });
   client.on("close", () => { connected = false; render(); });
   client.on("message", onMessage);
+}
+// Same small interface as mqtt.js (on / subscribe / publish / end), on top of the native plugin
+function nativeClient(t) {
+  const h = {}, handles = [];
+  let ended = false, ever = false;
+  const emit = (n, ...a) => (h[n] || []).forEach(f => f(...a));
+  const start = () => { if (!ended) NativeMqtt.connect({host: t.host, port: t.port, user: broker.user, pass: broker.pass,
+    clientId: "app-" + Math.random().toString(16).slice(2, 10)}).catch(() => setTimeout(start, 5000)); };
+  const listen = (n, f) => NativeMqtt.addListener(n, f).then(x => ended ? x.remove() : handles.push(x));
+  listen("connect", () => { ever = true; emit("connect"); });
+  listen("close", () => { emit("close"); if (!ever) setTimeout(start, 5000); });   // after a success the plugin reconnects itself
+  listen("message", e => emit("message", e.topic, {toString: () => e.payload}));
+  start();
+  return {
+    on(n, f) { (h[n] = h[n] || []).push(f); },
+    removeAllListeners() { for (const k in h) delete h[k]; },
+    end() { ended = true; handles.forEach(x => x.remove()); NativeMqtt.disconnect(); },
+    subscribe: topic => NativeMqtt.subscribe({topic}),
+    unsubscribe: topic => NativeMqtt.unsubscribe({topic}),
+    publish: (topic, payload, o) => NativeMqtt.publish({topic, payload, qos: (o && o.qos) || 0})
+  };
 }
 function subAll() {
   if (!connected) return;
@@ -402,7 +431,7 @@ function addFromLink(text) {
     pots.push(p);
   }
   savePots();
-  if (info.broker && /^wss?:\/\//.test(info.broker) && info.broker !== broker.url) {
+  if (info.broker && (isWs(info.broker) || tcpOf(info.broker)) && info.broker !== broker.url) {
     broker.url = info.broker; LS.broker = JSON.stringify(broker); connectBroker();
   } else subAll();
   if (!$("intro").hidden) { LS.introDone = "1"; $("intro").hidden = true; }
@@ -459,8 +488,8 @@ if (CapApp) {
 // ---------- Settings ----------
 function openSettings() {
   $("ver").textContent = "q.pot app " + (window.APP_BUILD || "dev");
-  $("sUrl").value = broker.url.includes("PORT") ? "" : broker.url;
-  $("sUrl").placeholder = C.url.replace("PORT", "port");
+  $("sUrl").value = broker.url;
+  $("sUrl").placeholder = NativeMqtt ? "mqtt://host:1883" : "wss://host:port/mqtt";
   $("sUser").value = broker.user; $("sPass").value = broker.pass;
   $("setDlg").onclose = () => {
     const rv = $("setDlg").returnValue;
