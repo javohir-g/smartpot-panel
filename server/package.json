@@ -1,0 +1,12 @@
+{
+  "name": "qpot-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "q.pot server: keeps the latest data of every pot from MQTT and gives it to the app over HTTP",
+  "main": "server.js",
+  "type": "commonjs",
+  "engines": { "node": ">=18" },
+  "scripts": { "start": "node server.js", "test": "node test.js" },
+  "dependencies": { "mqtt": "^5.10.1" },
+  "devDependencies": { "aedes": "^0.51.3" }
+}

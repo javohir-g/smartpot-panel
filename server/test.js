@@ -1,0 +1,33 @@
+// Local test: a tiny MQTT broker (aedes) + a fake pot + the server.
+const net = require("net");
+const aedes = require("aedes")();
+const mqtt = require("mqtt");
+const assert = require("assert");
+net.createServer(aedes.handle).listen(18830, async () => {
+  process.env.MQTT_URL = "mqtt://127.0.0.1:18830"; process.env.PORT = "18080";
+  const pot = mqtt.connect("mqtt://127.0.0.1:18830");
+  await new Promise(r => pot.on("connect", r));
+  const T = "ttpu/iot/testpot";
+  pot.publish(T + "/status", "online", {retain: true});
+  pot.publish(T + "/sensor", JSON.stringify({soil: 55, temperature: 23.4, humidity: 40}), {retain: true});
+  pot.publish(T + "/state", JSON.stringify({mood: "HAPPY", threshold: 30}), {retain: true});
+  let gotCmd = null; pot.subscribe(T + "/cmd"); pot.on("message", (t, m) => { gotCmd = JSON.parse(m); });
+  const srv = require("./server");
+  await new Promise(r => setTimeout(r, 800));
+  const base = "http://127.0.0.1:18080";
+  let j = await (await fetch(base + "/api/pots?t=" + encodeURIComponent(T))).json();
+  assert.strictEqual(j.pots[T].online, true); assert.strictEqual(j.pots[T].sensor.soil, 55);
+  console.log("read ok:", JSON.stringify(j.pots[T]));
+  pot.publish(T + "/sensor", JSON.stringify({soil: 20, temperature: 24, humidity: 41}), {retain: true});
+  await new Promise(r => setTimeout(r, 300));
+  j = await (await fetch(base + "/api/pots?t=" + encodeURIComponent(T))).json();
+  assert.strictEqual(j.pots[T].sensor.soil, 20); console.log("live update ok");
+  let r = await fetch(base + "/api/pots?t=other/topic"); assert.strictEqual(r.status, 400); console.log("foreign topic rejected");
+  const cmd = {action: "water", seconds: 4, ts: Date.now(), sig: "a".repeat(64)};
+  r = await fetch(base + "/api/cmd", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({topic: T, cmd})});
+  assert.strictEqual(r.status, 200); await new Promise(r => setTimeout(r, 300));
+  assert.deepStrictEqual(gotCmd, cmd); console.log("command relayed ok");
+  r = await fetch(base + "/api/cmd", {method: "POST", body: JSON.stringify({topic: T, cmd: {action: "rm -rf"}})});
+  assert.strictEqual(r.status, 400); console.log("bad command rejected");
+  console.log("ALL OK"); process.exit(0);
+});

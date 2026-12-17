@@ -22,19 +22,16 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", 
 const LS = (() => { try { localStorage.getItem("x"); return localStorage; } catch { return {}; } })();
 const readJSON = (k, def) => { try { const v = JSON.parse(LS[k] || "null"); return v == null ? def : v; } catch { return def; } };
 
-// ---------- Settings: broker ----------
+// ---------- Settings: the q.pot server ----------
+// The app talks only to the q.pot server (server/ folder) over HTTPS.
+// The server is the one that talks MQTT to the pots.
 const C = window.POT_CONFIG;
-// Android app: plain MQTT over TCP (mqtt://host:port), like the pot itself, through the native plugin.
-// Browser: only MQTT over WebSocket (wss://host:port/path) is possible.
-const Cap = window.Capacitor;
-const NativeMqtt = Cap && Cap.isNativePlatform && Cap.isNativePlatform() && Cap.registerPlugin ? Cap.registerPlugin("Mqtt") : null;
-let broker = Object.assign({url: C.url, user: C.user, pass: C.pass}, readJSON("broker", {}));
-const tcpOf = u => { const m = /^(?:mqtt|tcp):\/\/([^\s:\/]+)(?::(\d+))?\/?$/i.exec(u.trim()); return m && {host: m[1], port: +(m[2] || 1883)}; };
-const isWs = u => /^wss?:\/\/[^\s:\/]+(:\d+)?(\/|$)/i.test(u);
-// a saved address that can't work (e.g. "wss://host:port/mqtt" with the word "port") -> back to the default
-if (!isWs(broker.url) && !tcpOf(broker.url)) broker.url = C.url;
-if (NativeMqtt && isWs(broker.url) && /iotserver\.uz/.test(broker.url) && !readJSON("brokerOk", false)) broker.url = C.url;
-const brokerReady = () => isWs(broker.url) || (!!tcpOf(broker.url) && !!NativeMqtt);
+const cleanUrl = u => String(u || "").trim().replace(/\/+$/, "");
+const okUrl = u => /^https?:\/\/[^\s\/]+/i.test(u);
+let serverUrl = cleanUrl(LS.server || C.server);
+if (!okUrl(serverUrl)) serverUrl = cleanUrl(C.server);
+const serverReady = () => okUrl(serverUrl);
+let brokerUp = true;      // the server's own link to the pots
 
 // ---------- Pots: any number, each on its own MQTT topic ----------
 let pots = readJSON("pots", []);
@@ -52,7 +49,7 @@ function sync() { const d = pot() ? D(pot()) : {st: {}, sensor: {}, online: null
 const MOOD_EN = {HAPPY:"Happy", LOVE:"Loved", NEUTRAL:"Okay", THIRSTY:"Thirsty", DRINKING:"Drinking", TOO_WET:"Too wet",
   HOT:"Too hot", COLD:"Too cold", DARK:"Too dark", TOO_BRIGHT:"Too bright", DRY_AIR:"Dry air", TANK_EMPTY:"Tank empty",
   SLEEP:"Sleeping", ERROR:"Sensor error", HELLO:"Hello!"};
-const statusOf = d => !connected ? (brokerReady() ? "No broker" : "Set up broker") : d.online === false ? "Offline"
+const statusOf = d => !connected ? (serverReady() ? "No server" : "Set up server") : !brokerUp ? "Server offline" : d.online === false ? "Offline"
   : d.online ? (MOOD_EN[d.st.mood] || "Online") : "Waiting…";
 const isLive = d => connected && d.online === true;
 
@@ -104,8 +101,10 @@ function renderHome() {
   $("count").textContent = pots.length ? pots.length + (pots.length === 1 ? " pot" : " pots") : "";
   $("empty").hidden = pots.length > 0;
   $("grid").hidden = !pots.length;
-  const warn = !brokerReady() ? (tcpOf(broker.url) ? "In a browser the broker needs a wss:// address. Open Settings." : "Set the broker address in Settings.")
-    : !connected ? "Can't reach the broker. Check the internet or Settings." : "";
+  const warn = !serverReady() ? "Set the q.pot server address in Settings."
+    : !pots.length ? ""
+    : !connected ? (lastPollErr || "Can't reach the q.pot server. Check the internet or Settings.")
+    : !brokerUp ? "The server can't reach the pots right now." : "";
   $("brokerWarn").hidden = !warn; $("brokerWarnT").textContent = warn;
   // build cards once per pot, then only update text, so the face canvases keep running
   const ids = pots.map(p => p.id).join(",");
@@ -137,7 +136,7 @@ function render() {
   if (potI < 0) { renderHome(); return; }
   const d = D(pot()), live = isLive(d);
   $("dot").className = live ? "ok" : connected && online === false ? "bad" : "";
-  $("stTxt").textContent = !connected ? "No broker" : online === false ? "Offline" : online ? "Online" : "Waiting…";
+  $("stTxt").textContent = !connected ? "No server" : online === false ? "Offline" : online ? "Online" : "Waiting…";
   $("potName").textContent = pot().name;
   $("dots").innerHTML = pots.length > 1 ? pots.map((_, i) => `<i class="${i === potI ? "on" : ""}"></i>`).join("") : "";
   $("soil").innerHTML = num(sensor.soil, "%");
@@ -174,62 +173,49 @@ $("potBack").onclick = () => history.state && history.state.pot ? history.back()
 $("potEdit").onclick = () => editPot(potI);
 
 // ---------- MQTT: one connection for all pots ----------
-let client = null;
-const subscribed = new Set();
-function connectBroker() {
-  if (client) { client.removeAllListeners(); client.end(true); client = null; }
-  connected = false; subscribed.clear();
-  if (!brokerReady()) { render(); return; }
-  if (tcpOf(broker.url)) client = nativeClient(tcpOf(broker.url));
-  else if (window.mqtt) client = mqtt.connect(broker.url, {
-    username: broker.user, password: broker.pass, clientId: "app-" + Math.random().toString(16).slice(2, 10),
-    reconnectPeriod: 4000, connectTimeout: 10000, clean: true
-  });
-  client.on("connect", () => { connected = true; LS.brokerOk = "true"; subscribed.clear(); subAll(); render(); });
-  client.on("close", () => { connected = false; render(); });
-  client.on("message", onMessage);
+// ---------- Data from the q.pot server (polling every few seconds) ----------
+const POLL_MS = 4000;
+let pollTimer = 0, polling = false, lastPollErr = "";
+async function api(path, opts) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);   // free servers wake up slowly
+  try {
+    const r = await fetch(serverUrl + path, {...opts, signal: ctl.signal, cache: "no-store"});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+    return j;
+  } finally { clearTimeout(t); }
 }
-// Same small interface as mqtt.js (on / subscribe / publish / end), on top of the native plugin
-function nativeClient(t) {
-  const h = {}, handles = [];
-  let ended = false, ever = false;
-  const emit = (n, ...a) => (h[n] || []).forEach(f => f(...a));
-  const start = () => { if (!ended) NativeMqtt.connect({host: t.host, port: t.port, user: broker.user, pass: broker.pass,
-    clientId: "app-" + Math.random().toString(16).slice(2, 10)}).catch(() => setTimeout(start, 5000)); };
-  const listen = (n, f) => NativeMqtt.addListener(n, f).then(x => ended ? x.remove() : handles.push(x));
-  listen("connect", () => { ever = true; emit("connect"); });
-  listen("close", () => { emit("close"); if (!ever) setTimeout(start, 5000); });   // after a success the plugin reconnects itself
-  listen("message", e => emit("message", e.topic, {toString: () => e.payload}));
-  start();
-  return {
-    on(n, f) { (h[n] = h[n] || []).push(f); },
-    removeAllListeners() { for (const k in h) delete h[k]; },
-    end() { ended = true; handles.forEach(x => x.remove()); NativeMqtt.disconnect(); },
-    subscribe: topic => NativeMqtt.subscribe({topic}),
-    unsubscribe: topic => NativeMqtt.unsubscribe({topic}),
-    publish: (topic, payload, o) => NativeMqtt.publish({topic, payload, qos: (o && o.qos) || 0})
-  };
-}
-function subAll() {
-  if (!connected) return;
-  const want = new Set(pots.map(p => p.topic));
-  subscribed.forEach(t => { if (!want.has(t)) { client.unsubscribe(t + "/#"); subscribed.delete(t); } });
-  want.forEach(t => { if (!subscribed.has(t)) { client.subscribe(t + "/#"); subscribed.add(t); } });
-}
-function onMessage(topic, buf) {
-  const s = buf.toString(), i = topic.lastIndexOf("/"), base = topic.slice(0, i), leaf = topic.slice(i + 1);
-  pots.filter(p => p.topic === base).forEach(p => {
-    const d = D(p);
-    if (leaf === "status") d.online = s === "online";
-    else if (leaf === "sensor") { try { d.sensor = JSON.parse(s); } catch {} }
-    else if (leaf === "history") { try { d.hist = toHist(JSON.parse(s)); } catch {} }
-    else if (leaf === "state") {
-      try { d.st = JSON.parse(s); } catch {}
-      if (p === pot() && pending) { clearTimeout(pending); pending = null; note("Done", false, true); setTimeout(() => !pending && note(""), 2000); }
-    }
-  });
+async function poll() {
+  clearTimeout(pollTimer);
+  if (polling) return;
+  if (!serverReady() || !pots.length || document.hidden) { if (!serverReady()) connected = false; render(); pollTimer = setTimeout(poll, POLL_MS); return; }
+  polling = true;
+  try {
+    const q = [...new Set(pots.map(p => p.topic))].map(t => "t=" + encodeURIComponent(t)).join("&");
+    const j = await api("/api/pots?" + q);
+    connected = true; lastPollErr = ""; brokerUp = j.broker !== false;
+    pots.forEach(p => {
+      const r = j.pots && j.pots[p.topic]; if (!r) return;
+      const d = D(p), before = JSON.stringify(d.st);
+      d.online = r.online;
+      if (r.sensor) d.sensor = r.sensor;
+      if (r.state) d.st = r.state;
+      if (r.history) { try { d.hist = toHist(r.history); } catch {} }
+      if (p === pot() && pending && JSON.stringify(d.st) !== before) {
+        clearTimeout(pending); pending = null; note("Done", false, true); setTimeout(() => !pending && note(""), 2000);
+      }
+    });
+  } catch (e) {
+    connected = false;
+    lastPollErr = /topics must start/.test(e.message) ? "The server doesn't accept this pot's topic: " + e.message : "";
+  }
+  polling = false;
   sync(); render();
+  pollTimer = setTimeout(poll, POLL_MS);
 }
+function restartPoll() { connected = false; lastPollErr = ""; render(); poll(); }
+const subAll = () => poll();                      // a pot was added or changed: ask right away
+document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
 
 // ---------- Signed commands (same HMAC-SHA256 as the firmware) ----------
 const enc = new TextEncoder();
@@ -242,8 +228,12 @@ async function send(cmd, text) {
   if (!pot().key && !(await askKey())) return;
   const ts = Date.now();
   const str = cmd.action === "water" ? `water:${cmd.seconds}:${ts}` : cmd.action === "auto" ? `auto:${cmd.on ? 1 : 0}:${ts}` : `stop:${ts}`;
-  client.publish(pot().topic + "/cmd", JSON.stringify({...cmd, ts, sig: await sign(str)}), {qos: 1});
+  try {
+    await api("/api/cmd", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({topic: pot().topic, cmd: {...cmd, ts, sig: await sign(str)}})});
+  } catch (e) { note("Couldn't send: " + e.message, true); return; }
   note(text);
+  setTimeout(poll, 1500);
   clearTimeout(pending);
   pending = setTimeout(() => { pending = null; note("The pot didn’t respond. Tap to check the control key.", true); }, 6000);
 }
@@ -412,14 +402,14 @@ function editPot(i) {
 }
 
 // ---------- Add a pot from the QR code on its screen ----------
-// The pot shows: qpot://add?n=<name>&t=<topic>&k=<key>[&b=<wss broker>]
+// The pot shows: qpot://add?n=<name>&t=<topic>&k=<key>[&s=<q.pot server address>]
 function parsePairLink(text) {
   const m = /^qpot:\/\/add\?(.*)$/i.exec(String(text).trim());
   if (!m) return null;
   const q = new URLSearchParams(m[1]);
   const topic = (q.get("t") || "").trim().replace(/\/+$/, "").replace(/[#+]/g, "");
   if (!topic) return null;
-  return {name: (q.get("n") || "").trim().slice(0, 24), topic, key: (q.get("k") || "").trim(), broker: (q.get("b") || "").trim()};
+  return {name: (q.get("n") || "").trim().slice(0, 24), topic, key: (q.get("k") || "").trim(), server: cleanUrl(q.get("s"))};
 }
 function addFromLink(text) {
   const info = parsePairLink(text);
@@ -433,9 +423,8 @@ function addFromLink(text) {
     pots.push(p);
   }
   savePots();
-  if (info.broker && (isWs(info.broker) || tcpOf(info.broker)) && info.broker !== broker.url) {
-    broker.url = info.broker; LS.broker = JSON.stringify(broker); connectBroker();
-  } else subAll();
+  if (okUrl(info.server) && info.server !== serverUrl) { serverUrl = info.server; LS.server = serverUrl; restartPoll(); }
+  else subAll();
   if (!$("intro").hidden) { LS.introDone = "1"; $("intro").hidden = true; }
   go({pot: p.id});
   note(`${p.name} added`, false, true); setTimeout(() => note(""), 2500);
@@ -490,16 +479,15 @@ if (CapApp) {
 // ---------- Settings ----------
 function openSettings() {
   $("ver").textContent = "q.pot app " + (window.APP_BUILD || "dev");
-  $("sUrl").value = broker.url;
-  $("sUrl").placeholder = NativeMqtt ? "mqtt://host:1883" : "wss://host:port/mqtt";
-  $("sUser").value = broker.user; $("sPass").value = broker.pass;
+  $("sUrl").value = serverUrl;
   $("setDlg").onclose = () => {
     const rv = $("setDlg").returnValue;
     if (rv === "intro") { showIntro(); return; }
     if (rv !== "ok") return;
-    broker = {url: $("sUrl").value.trim() || C.url, user: $("sUser").value.trim(), pass: $("sPass").value};
-    LS.broker = JSON.stringify(broker);
-    connectBroker();
+    const u = cleanUrl($("sUrl").value);
+    if (u && !okUrl(u)) { alert("The address must start with https://"); return; }
+    serverUrl = u || cleanUrl(C.server); LS.server = serverUrl;
+    restartPoll();
   };
   $("setDlg").returnValue = "";
   $("setDlg").showModal();
@@ -551,7 +539,7 @@ const moodIdx = d => { const i = FaceVec.MOODS.indexOf(isLive(d) && d.st.mood ? 
 // ---------- Start ----------
 if ("serviceWorker" in navigator && location.protocol === "https:" && location.hostname !== "localhost")
   navigator.serviceWorker.register("sw.js").catch(() => {});
-connectBroker();
+poll();
 history.replaceState(null, "");
 route(null);
 if (!LS.introDone) showIntro();

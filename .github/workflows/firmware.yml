@@ -22,5 +22,5 @@ jobs:
       - name: Use example secrets
         run: |
           cp include/secrets.example.h include/secrets.h
-          echo '#define MQTT_WS_URL "wss://example.org:8443/mqtt"' >> include/secrets.h
+          echo '#define APP_SERVER_URL "https://example.org"' >> include/secrets.h
       - run: pio run

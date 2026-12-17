@@ -33,9 +33,9 @@ String appPairLink() {
   String link = "qpot://add?n=" + encodeForLink(POT_NAME);
   link += "&t=" + encodeForLink(MQTT_BASE_TOPIC);
   link += "&k=" + encodeForLink(DEVICE_TOKEN);
-#ifdef MQTT_WS_URL
-  // адрес брокера для телефона (WebSocket), если он известен
-  link += "&b=" + encodeForLink(MQTT_WS_URL);
+#ifdef APP_SERVER_URL
+  // адрес сервера q.pot: приложение запомнит его само
+  link += "&s=" + encodeForLink(APP_SERVER_URL);
 #endif
   return link;
 }

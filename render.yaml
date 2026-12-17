@@ -1,0 +1,20 @@
+# Render.com blueprint for the q.pot server (folder server/).
+# Render -> New -> Blueprint -> pick this repository. MQTT_PASS is asked for on the first deploy.
+services:
+  - type: web
+    name: qpot-server
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: MQTT_URL
+        value: mqtt://turin.iotserver.uz:2890
+      - key: MQTT_USER
+        value: userTTPU
+      - key: MQTT_PASS
+        sync: false
+      - key: TOPIC_PREFIX
+        value: ttpu/iot/

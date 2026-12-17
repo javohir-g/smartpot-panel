@@ -1,6 +1,6 @@
 // Offline cache for the installed web app. Live data still comes over MQTT.
-const CACHE = "qpot-v3";
-const FILES = ["./", "index.html", "app.css", "app.js", "config.js", "face.js", "vendor/mqtt.min.js", "vendor/jsQR.js",
+const CACHE = "qpot-v4";
+const FILES = ["./", "index.html", "app.css", "app.js", "config.js", "face.js", "vendor/jsQR.js",
   "logo-dark.png", "pot.png", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(

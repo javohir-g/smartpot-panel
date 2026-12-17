@@ -6,3 +6,4 @@ __pycache__/
 phone-uploads/
 app/node_modules/
 dist/
+server/node_modules/
