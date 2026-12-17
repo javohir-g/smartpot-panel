@@ -63,9 +63,6 @@
   .tip { position: absolute; pointer-events: none; background: #050805; border: 1px solid #2c3d2c; border-radius: 6px;
          padding: 4px 8px; font-size: 12px; white-space: nowrap; transform: translate(-50%, -100%); display: none; }
 
-  .moods { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
-  .moods button { font-size: 13px; padding: 7px 8px; text-align: left; }
-  .moods button.cur { border-color: var(--led); color: var(--led); }
 
   form.settings { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center; font-size: 14px; }
   form.settings label { color: var(--muted); }
@@ -80,11 +77,6 @@
   select { background: #0e140e; border: 1px solid #2c3d2c; border-radius: 8px; padding: 7px 8px; }
   input[type=range] { width: 100%; accent-color: var(--led); }
   input[type=checkbox] { accent-color: var(--led); }
-  .sim { display: grid; grid-template-columns: auto 1fr 70px; gap: 8px 10px; align-items: center; font-size: 14px; }
-  .sim > label { color: var(--muted); display: flex; gap: 6px; align-items: center; cursor: pointer; white-space: nowrap; }
-  .sim output { text-align: right; font-variant-numeric: tabular-nums; }
-  .sim .sub { grid-column: 1 / -1; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; margin-top: 6px; }
-  .sim.off > :not(.keep) { opacity: .45; }
   .hint { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
 
   .wx { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
@@ -124,8 +116,6 @@
     <div>
       <p class="mood-title" id="moodTitle">—</p>
       <p class="mood-why" id="moodWhy"></p>
-      <div class="banner" id="demoBanner" hidden>Датчики не подключены: экран показывает эмоции по кругу.
-        Подключите датчики и включите их в <code>config.h</code> (HAS_SOIL, HAS_DHT…).</div>
     </div>
   </section>
 
@@ -147,16 +137,6 @@
       </div>
     </div>
     <div class="card">
-      <h2>Показать эмоцию на экране (30 с)</h2>
-      <div class="moods" id="moods"></div>
-      <h2 style="margin-top:14px">Анимации</h2>
-      <div class="moods" id="gags"></div>
-      <p class="hint">Горшок сам показывает их случайно раз в 15–40 с, когда у него спокойное настроение.</p>
-    </div>
-  </section>
-
-  <section class="two">
-    <div class="card">
       <h2>Экран горшка</h2>
       <div class="pages" id="pages"></div>
       <div class="row" style="font-size:14px">
@@ -167,31 +147,10 @@
         </select>
       </div>
       <p class="hint">Нажмите на виджет — он сразу появится на экране. Галочка «листать» — показывать его при перелистывании
-        (кнопкой BOOT и по таймеру). Во время полива на экране всегда виджет полива.
+        (сенсорной кнопкой и по таймеру). Во время полива на экране всегда виджет полива.
         Аккумулятор без подключённой батареи при перелистывании пропускается.</p>
       <p class="hint" id="weatherHint" hidden>Город для погоды не выбран, поэтому при перелистывании погода пропускается.
-        Выберите город ниже или включите имитацию погоды.</p>
-    </div>
-    <div class="card">
-      <h2>Имитация датчиков</h2>
-      <label class="switch" style="margin-bottom:12px"><input type="checkbox" id="simOn"> подставлять эти значения вместо датчиков</label>
-      <div class="sim off" id="simBox">
-        <label><input type="checkbox" id="has_soil" checked> Почва</label><input type="range" id="v_soil" min="0" max="100" step="1"><output id="o_soil"></output>
-        <label><input type="checkbox" id="has_temp" checked> Температура</label><input type="range" id="v_temp" min="-10" max="45" step="0.5"><output id="o_temp"></output>
-        <label><input type="checkbox" id="has_hum" checked> Влажность</label><input type="range" id="v_hum" min="0" max="100" step="1"><output id="o_hum"></output>
-        <label><input type="checkbox" id="has_bat" checked> Аккумулятор</label><input type="range" id="v_bat" min="0" max="100" step="1"><output id="o_bat"></output>
-        <div class="sub keep">Погода</div>
-        <label class="keep"><input type="checkbox" id="wOn"> Имитировать</label>
-        <select id="wc" class="keep">
-          <option value="0">Ясно</option><option value="2">Переменная облачность</option><option value="3">Пасмурно</option>
-          <option value="45">Туман</option><option value="61">Дождь</option><option value="71">Снег</option><option value="95">Гроза</option>
-        </select>
-        <label class="keep" style="justify-content:flex-end"><input type="checkbox" id="wd" checked> день</label>
-        <label class="keep">Температура</label><input type="range" id="wt" class="keep" min="-20" max="45" step="1"><output id="o_wt" class="keep"></output>
-      </div>
-      <p class="hint">Пока имитация включена, насос по-настоящему не включается: «Полить» только показывает полив
-        на экране и поднимает влажность почвы. Без галочки датчик считается не подключённым.
-        После перезагрузки горшка имитация выключается.</p>
+        Выберите город ниже.</p>
     </div>
   </section>
 
@@ -236,7 +195,6 @@
           <button type="button" id="wfScan">Найти сети</button>
           <button type="button" id="forget">Забыть сеть…</button>
         </div>
-        <p class="warnbox" id="wfFail" hidden></p>
       </div>
       <div>
         <ul class="nets" id="wfList"></ul>
@@ -249,7 +207,7 @@
             <button class="primary" type="submit">Подключиться</button>
           </div>
           <p class="hint">Если сеть другая, у панели будет новый адрес — горшок покажет его на экране
-            (или откройте smartpot.local). Не подключится за 20 с — вернётся к текущей сети.</p>
+            (или откройте smartpot.local). Не подключится за 20 с — покажет на экране QR-код для новой настройки.</p>
         </form>
         <p class="hint" id="wfHint">Нажмите «Найти сети», чтобы подключить горшок к другой сети.
           Название скрытой сети можно ввести вручную: <a href="#" id="wfManual" style="color:var(--led)">ввести</a>.</p>
@@ -367,8 +325,7 @@ function renderTiles(s) {
 function render(s) {
   drawFace(s);
   $("moodTitle").textContent = MOODS[s.mood][0];
-  $("moodWhy").textContent = s.demo ? "Демо: эмоции меняются по кругу" : MOODS[s.mood][1] + (s.sim.on ? " (имитация)" : "");
-  $("demoBanner").hidden = !s.demo;
+  $("moodWhy").textContent = MOODS[s.mood][1];
   renderTiles(s);
 
   $("pumpState").innerHTML = !s.has.pump ? "не подключён"
@@ -380,8 +337,7 @@ function render(s) {
   $("btnStop").disabled = !s.pump.on;
   $("waterSec").max = s.set.maxSec;
 
-  renderScreen(s); renderSim(s); renderWeather(s); renderWifi(s);
-  document.querySelectorAll("#moods button").forEach((b, i) => b.classList.toggle("cur", i === s.mood));
+  renderScreen(s); renderWeather(s); renderWifi(s);
 
   if (!settingsFilled) {
     settingsFilled = true;
@@ -487,19 +443,6 @@ async function pollHistory() {
 }
 
 
-$("moods").innerHTML = MOODS.map(([t], i) => `<button type="button" data-m="${i}">${t}</button>`).join("");
-$("moods").addEventListener("click", async e => {
-  const b = e.target.closest("button"); if (!b) return;
-  if (await post("/api/mood", { m: b.dataset.m })) { toast("Показываю «" + MOODS[b.dataset.m][0] + "»"); poll(); }
-});
-const GAG_NAMES = { LOOK: "Оглядеться", WINK: "Подмигнуть", YAWN: "Зевнуть", SNEEZE: "Чихнуть", DIZZY: "Голова кружится",
-  SING: "Петь", STARS: "Восторг", LAUGH: "Смеяться", KISS: "Поцелуй", SURPRISE: "Удивиться" };
-$("gags").innerHTML = FaceVec.GAGS.map((g, i) => `<button type="button" data-g="${i}">${GAG_NAMES[g] || g}</button>`).join("");
-$("gags").addEventListener("click", async e => {
-  const b = e.target.closest("button"); if (!b) return;
-  const g = +b.dataset.g;
-  if (await post("/api/gag", { g })) faceGag = { id: g, start: nowS() };
-});
 $("btnWater").onclick = async () => { if (await post("/api/water", { s: $("waterSec").value })) { toast("Поливаю"); poll(); } };
 $("btnStop").onclick = async () => { if (await post("/api/stop")) poll(); };
 $("calDry").onclick = async () => { if (await post("/api/calibrate", { which: "dry" })) { toast("Запомнил «сухо»"); settingsFilled = false; poll(); } };
@@ -537,44 +480,10 @@ function renderScreen(s) {
     if (![...$("rot").options].some(o => o.value === r)) $("rot").add(new Option(`каждые ${r} с`, r));
     $("rot").value = r;
   }
-  $("weatherHint").hidden = s.weather.lat !== null || s.sim.w;
+  $("weatherHint").hidden = s.weather.lat !== null;
 }
 
 
-const SIMK = ["soil", "temp", "hum", "bat"];
-let simTouch = 0;
-function simOut() {
-  $("o_soil").textContent = $("v_soil").value + " %";
-  $("o_temp").textContent = fmt(+$("v_temp").value, 1) + " °C";
-  $("o_hum").textContent = $("v_hum").value + " %";
-  $("o_wt").textContent = $("wt").value + " °C";
-  $("o_bat").textContent = $("v_bat").value + " %";
-  SIMK.forEach(k => { $("v_" + k).disabled = !$("has_" + k).checked; $("o_" + k).style.visibility = $("has_" + k).checked ? "" : "hidden"; });
-  $("wc").disabled = $("wt").disabled = $("wd").disabled = !$("wOn").checked;
-  $("simBox").classList.toggle("off", !$("simOn").checked);
-}
-function sendSim() {
-  simTouch = Date.now(); simOut();
-  clearTimeout(sendSim.t);
-  sendSim.t = setTimeout(() => {
-    const v = k => $("has_" + k).checked ? $("v_" + k).value : "";
-    post("/api/sim", { on: $("simOn").checked ? 1 : 0, bat: v("bat"), soil: v("soil"), temp: v("temp"), hum: v("hum"),
-      w: $("wOn").checked ? 1 : 0, wt: $("wt").value, wc: $("wc").value, wd: $("wd").checked ? 1 : 0 })
-      .then(ok => ok && poll());
-  }, 150);
-}
-["simOn", "wOn", "wc", "wd", ...SIMK.map(k => "has_" + k)].forEach(id => $(id).addEventListener("change", sendSim));
-[...SIMK.map(k => "v_" + k), "wt"].forEach(id => $(id).addEventListener("input", sendSim));
-function renderSim(s) {
-  if (Date.now() - simTouch < 3000) return;          
-  const m = s.sim;
-  $("simOn").checked = m.on;
-  SIMK.forEach(k => { $("has_" + k).checked = m[k] !== null; if (m[k] !== null) $("v_" + k).value = m[k]; });
-  $("wOn").checked = m.w;
-  if (m.w) { $("wt").value = m.wt; $("wc").value = String(m.wc); $("wd").checked = m.wd; }
-  simOut();
-}
-simOut();
 
 
 const WX = { 0: "ясно", 1: "почти ясно", 2: "переменная облачность", 3: "пасмурно", 45: "туман", 48: "туман",
@@ -599,7 +508,7 @@ function renderWeather(s) {
   const w = s.weather;
   $("wxCity").textContent = w.city || (w.lat !== null ? `${w.lat}, ${w.lon}` : "не выбран");
   $("cityClear").hidden = w.lat === null;
-  $("wxNow").textContent = w.lat === null ? "—" : s.sim.w ? "включена имитация погоды" :
+  $("wxNow").textContent = w.lat === null ? "—" :
     w.ok ? `${w.temp > 0 ? "+" : ""}${fmt(w.temp, 1)} °C, ${WX[w.code] || "—"} · обновлено ${ago(w.ago)}` : "загружается…";
   $("tzName").textContent = tzLabel(w.tz);
   if (Date.now() - tzTouch > 3000) {
@@ -643,8 +552,6 @@ function renderWifi(s) {
   $("wfSsid").textContent = w.online ? w.ssid : "не подключён";
   $("wfSig").innerHTML = w.online ? `${bars(w.rssi)}${sigWord(w.rssi)}, ${w.rssi} дБм` : "—";
   $("wfIp").innerHTML = w.online ? `${esc(w.ip)} · smartpot.local` : "—";
-  $("wfFail").hidden = !w.fail;
-  $("wfFail").textContent = w.fail ? `Не удалось подключиться к ${w.fail}. Горшок вернулся к «${w.ssid}».` : "";
 }
 let nets = [];
 function showNets() {

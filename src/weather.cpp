@@ -5,13 +5,10 @@
 #include <Preferences.h>
 #include <time.h>
 
-namespace weather {
 static int tz = 300;
 static float la = NAN, lo = NAN;
 static String place;
 static WeatherNow cur = {false, NAN, -1, true, 0};
-static WeatherNow simW = {true, 20, 2, true, 0};
-static bool simOn = false;
 static volatile bool busy = false, want = true;
 static uint32_t lastTry = 0, lastNtp = 0;
 static bool ntpStarted = false;
@@ -32,11 +29,11 @@ static void startNtp() {
   ntpStarted = true; lastNtp = millis();
 }
 
-void begin() { load(); }
+void weatherBegin() { load(); }
 
 bool timeOk() { return time(nullptr) > 1700000000; }
-int tzMinutes() { return tz; }
-void setTzMinutes(int m) {
+int timezoneMinutes() { return tz; }
+void setTimezoneMinutes(int m) {
   if (m < -720 || m > 840 || m == tz) return;
   tz = m;
   Preferences p; p.begin("svc", false); p.putInt("tz", tz); p.end();
@@ -44,17 +41,13 @@ void setTzMinutes(int m) {
 }
 
 static bool hasPlace() { return !isnan(la) && !isnan(lo); }
-const String& city() { return place; }
-float lat() { return la; }
-float lon() { return lo; }
-const WeatherNow& now() { return simOn ? simW : cur; }
-void setSim(bool on, float temp, int code, bool day) {
-  simOn = on; simW.temp = temp; simW.code = code; simW.day = day; simW.at = millis();
-}
-bool simulated() { return simOn; }
-bool available() { return simOn || hasPlace(); }
+const String& weatherCity() { return place; }
+float weatherLat() { return la; }
+float weatherLon() { return lo; }
+const WeatherNow& currentWeather() { return cur; }
+bool weatherAvailable() { return hasPlace(); }
 
-void setPlace(float lat, float lon, const String& c) {
+void setWeatherPlace(float lat, float lon, const String& c) {
   la = lat; lo = lon; place = c;
   Preferences p; p.begin("svc", false);
   p.putFloat("lat", la); p.putFloat("lon", lo); p.putString("city", place);
@@ -113,7 +106,7 @@ static void fetchTask(void*) {
   vTaskDelete(nullptr);
 }
 
-void loop() {
+void weatherLoop() {
   if (WiFi.status() != WL_CONNECTED) return;
   uint32_t ms = millis();
   if (!ntpStarted || (!timeOk() && ms - lastNtp > 30000)) startNtp();
@@ -169,5 +162,4 @@ String geocode(const String& q) {
   return out + "]";
 }
 
-const String& lastHttpError() { return httpErr; }
-}
+const String& weatherHttpError() { return httpErr; }

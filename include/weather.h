@@ -10,25 +10,21 @@ struct WeatherNow {
   uint32_t at;
 };
 
-namespace weather {
-  void begin();
-  void loop();
+void weatherBegin();
+void weatherLoop();
 
-  bool timeOk();
-  void setTzMinutes(int tz);
-  int  tzMinutes();
+bool timeOk();
+void setTimezoneMinutes(int tz);
+int  timezoneMinutes();
 
-  const String& city();
-  float lat();
-  float lon();
-  void setPlace(float lat, float lon, const String& city);
-  const WeatherNow& now();
+const String& weatherCity();
+float weatherLat();
+float weatherLon();
+void setWeatherPlace(float lat, float lon, const String& city);
+const WeatherNow& currentWeather();
 
-  String geocode(const String& query);
+String geocode(const String& query);
 
-  const String& lastHttpError();
+const String& weatherHttpError();
 
-  void setSim(bool on, float temp, int code, bool day);
-  bool simulated();
-  bool available();
-}
+bool weatherAvailable();
