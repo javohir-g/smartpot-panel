@@ -458,6 +458,7 @@ if (CapApp) {
 
 // ---------- Settings ----------
 function openSettings() {
+  $("ver").textContent = "q.pot app " + (window.APP_BUILD || "dev");
   $("sUrl").value = broker.url.includes("PORT") ? "" : broker.url;
   $("sUrl").placeholder = C.url.replace("PORT", "port");
   $("sUser").value = broker.user; $("sPass").value = broker.pass;
