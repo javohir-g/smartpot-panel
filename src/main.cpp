@@ -18,7 +18,7 @@ TFT_eSPI tft;   // экран ST7789
 // ---------- Настройки времени (в миллисекундах) ----------
 const unsigned long HELLO_TIME      = 3000;   // сколько показывать "привет" после включения
 const unsigned long SHORT_PRESS     = 30;     // короче — это дребезг, не нажатие
-const unsigned long LONG_PRESS      = 2000;   // долгое нажатие — показать адрес панели
+const unsigned long LONG_PRESS      = 2000;   // долгое нажатие — QR для приложения
 const unsigned long WIFI_RESET_TIME = 6000;   // очень долгое — сбросить Wi-Fi
 
 // ---------- Переменные ----------
@@ -82,9 +82,17 @@ void handleButton(unsigned long now) {
   if (!pressed && buttonWasPressed) {
     unsigned long held = now - pressStart;
     if (held > LONG_PRESS) {
-      showAddress(20000);      // показать адрес веб-панели на 20 с
+      if (addressScreenShown()) {
+        hideAddress();         // QR уже на экране — закрыть
+      } else {
+        showAddress(60000);    // QR для приложения q.pot на 60 с
+      }
     } else if (held > SHORT_PRESS) {
-      nextPage();             // следующая страница: датчики, погода, часы
+      if (addressScreenShown()) {
+        switchAddressScreen(); // QR приложения <-> QR веб-панели
+      } else {
+        nextPage();            // следующая страница: датчики, погода, часы
+      }
     }
   }
 

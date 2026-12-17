@@ -136,6 +136,8 @@
 <dialog id="potDlg" class="sheet">
  <form method="dialog">
   <h4 id="pdTitle">Add pot</h4>
+  <button type="button" class="scanb" id="scanBtn"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>Scan QR on the pot</button>
+  <p class="hint" style="text-align:center">Hold the pot's button for 2 seconds to show the QR. Or fill in by hand:</p>
   <label class="fl">Name<input id="pdName" autocomplete="off" placeholder="Kitchen basil" maxlength="24"></label>
   <label class="fl">MQTT topic<input id="pdTopic" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ttpu/iot/smartpot"></label>
   <p class="hint">The same as <code>MQTT_BASE_TOPIC</code> in the pot's <code>secrets.h</code>. Every pot needs its own topic.</p>
@@ -146,6 +148,14 @@
   <button class="del" id="pdDel" value="del">Remove pot</button>
  </form>
 </dialog>
+
+<!-- QR scanner -->
+<section id="scan" hidden>
+ <video id="scanV" playsinline muted></video>
+ <div class="frame"></div>
+ <p id="scanT">Point the camera at the QR code on the pot</p>
+ <button class="cta" id="scanClose">Cancel</button>
+</section>
 
 <!-- Control key prompt -->
 <dialog id="dlg">
@@ -171,6 +181,7 @@
 </dialog>
 
 <script src="vendor/mqtt.min.js"></script>
+<script src="vendor/jsQR.js"></script>
 <script src="config.js"></script>
 <script src="face.js"></script>
 <script src="app.js"></script>

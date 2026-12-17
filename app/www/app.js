@@ -64,7 +64,7 @@ function route(s) {
   if (cur) { show("detail"); unscrub(); drawDetail(); } else { show("pot"); render(); }
 }
 const go = s => { history.pushState(s, ""); route(s); };
-window.addEventListener("popstate", e => route(e.state));
+window.addEventListener("popstate", e => { if (scanStream) stopScan(); route(e.state); });
 
 // ---------- Intro ----------
 const SLIDES = document.querySelectorAll(".slide").length;
@@ -379,6 +379,80 @@ function editPot(i) {
   };
   $("potDlg").returnValue = "";
   $("potDlg").showModal();
+}
+
+// ---------- Add a pot from the QR code on its screen ----------
+// The pot shows: qpot://add?n=<name>&t=<topic>&k=<key>[&b=<wss broker>]
+function parsePairLink(text) {
+  const m = /^qpot:\/\/add\?(.*)$/i.exec(String(text).trim());
+  if (!m) return null;
+  const q = new URLSearchParams(m[1]);
+  const topic = (q.get("t") || "").trim().replace(/\/+$/, "").replace(/[#+]/g, "");
+  if (!topic) return null;
+  return {name: (q.get("n") || "").trim().slice(0, 24), topic, key: (q.get("k") || "").trim(), broker: (q.get("b") || "").trim()};
+}
+function addFromLink(text) {
+  const info = parsePairLink(text);
+  if (!info) return false;
+  if ($("potDlg").open) { $("potDlg").onclose = null; $("potDlg").close(); }
+  let p = pots.find(o => o.topic === info.topic);
+  if (p) {                                         // known pot: refresh its key
+    if (info.key) p.key = info.key;
+  } else {
+    p = {id: "p" + Date.now().toString(36), name: info.name || "Pot " + (pots.length + 1), topic: info.topic, key: info.key};
+    pots.push(p);
+  }
+  savePots();
+  if (info.broker && /^wss?:\/\//.test(info.broker) && info.broker !== broker.url) {
+    broker.url = info.broker; LS.broker = JSON.stringify(broker); connectBroker();
+  } else subAll();
+  if (!$("intro").hidden) { LS.introDone = "1"; $("intro").hidden = true; }
+  go({pot: p.id});
+  note(`${p.name} added`, false, true); setTimeout(() => note(""), 2500);
+  return true;
+}
+
+let scanStream = null, scanTimer = 0;
+const scanCanvas = document.createElement("canvas");
+async function startScan() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    alert("This phone can't open the camera here. Fill in the pot by hand."); return;
+  }
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({video: {facingMode: "environment"}, audio: false});
+  } catch (e) {
+    alert("No access to the camera. Allow it in the phone settings, or fill in the pot by hand."); return;
+  }
+  $("potDlg").close();
+  $("scanT").textContent = "Point the camera at the QR code on the pot";
+  $("scan").hidden = false;
+  const v = $("scanV"); v.srcObject = scanStream; await v.play().catch(() => {});
+  const g = scanCanvas.getContext("2d", {willReadFrequently: true});
+  scanTimer = setInterval(() => {
+    if (!v.videoWidth) return;
+    const k = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight));
+    scanCanvas.width = v.videoWidth * k; scanCanvas.height = v.videoHeight * k;
+    g.drawImage(v, 0, 0, scanCanvas.width, scanCanvas.height);
+    const img = g.getImageData(0, 0, scanCanvas.width, scanCanvas.height);
+    const code = jsQR(img.data, img.width, img.height, {inversionAttempts: "dontInvert"});
+    if (!code) return;
+    if (parsePairLink(code.data)) { stopScan(); addFromLink(code.data); }
+    else $("scanT").textContent = "This QR is not from a q.pot. Hold the pot's button for 2 s.";
+  }, 200);
+}
+function stopScan() {
+  clearInterval(scanTimer);
+  if (scanStream) scanStream.getTracks().forEach(t => t.stop());
+  scanStream = null; $("scanV").srcObject = null; $("scan").hidden = true;
+}
+$("scanBtn").onclick = startScan;
+$("scanClose").onclick = () => { stopScan(); editPot(-1); };
+
+// Android: the phone's own camera app can open qpot:// links straight in this app
+const CapApp = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.App;
+if (CapApp) {
+  CapApp.addListener("appUrlOpen", e => addFromLink(e.url));
+  CapApp.getLaunchUrl().then(r => r && r.url && setTimeout(() => addFromLink(r.url), 300)).catch(() => {});
 }
 
 // ---------- Settings ----------

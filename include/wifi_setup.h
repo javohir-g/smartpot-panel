@@ -16,5 +16,8 @@ void connectToWifi(String name, String password);
 void forgetWifi();                 // забыть сеть и перезагрузиться
 void forgetWifiLater();            // то же, но через полсекунды (чтобы успеть ответить браузеру)
 
-void showAddress(uint32_t ms);     // показать адрес панели на экране
+void showAddress(uint32_t ms);     // показать QR для приложения (и адрес панели) на экране
+bool addressScreenShown();         // этот экран сейчас на экране
+void switchAddressScreen();        // переключить: QR приложения <-> QR веб-панели
+void hideAddress();                // закрыть экран с QR
 bool drawWifiScreen(TFT_eSPI& tft);

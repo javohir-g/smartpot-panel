@@ -13,6 +13,7 @@
 #include "wifi_setup.h"
 #include "config.h"
 #include "plant.h"
+#include "app_pair.h"
 
 // ---------- Состояния ----------
 enum WifiState {
@@ -25,7 +26,7 @@ enum WifiState {
 const unsigned long CONNECT_TIMEOUT   = 20000;    // сколько ждать подключения
 const unsigned long RETRY_TIME        = 60000;    // в режиме настройки пробовать сохранённую сеть раз в минуту
 const unsigned long HOTSPOT_KEEP_TIME = 120000;   // точка доступа живёт ещё 2 мин после подключения
-const unsigned long ADDRESS_SHOW_TIME = 20000;    // сколько показывать адрес панели после подключения
+const unsigned long ADDRESS_SHOW_TIME = 60000;    // сколько показывать QR для приложения после подключения
 
 // ---------- Переменные ----------
 DNSServer dnsServer;
@@ -42,6 +43,7 @@ unsigned long lastRetryTime = 0;
 unsigned long addressShowStart = 0;
 unsigned long addressShowDuration = 0;
 bool screenNeedsRedraw = true;
+bool showPanelQr = false;     // false: QR для приложения, true: QR адреса веб-панели
 
 bool forgetRequested = false;
 unsigned long forgetRequestTime = 0;
@@ -73,7 +75,22 @@ String wifiStateText() {
 void showAddress(uint32_t ms) {
   addressShowStart = millis();
   addressShowDuration = ms;
+  showPanelQr = false;          // сначала всегда QR для приложения
   screenNeedsRedraw = true;
+}
+
+bool addressScreenShown() {
+  return wifiState == WIFI_ONLINE && millis() - addressShowStart < addressShowDuration;
+}
+
+void switchAddressScreen() {
+  showPanelQr = !showPanelQr;
+  addressShowStart = millis();  // после переключения снова показываем полное время
+  screenNeedsRedraw = true;
+}
+
+void hideAddress() {
+  addressShowDuration = 0;
 }
 
 // ---------- Точка доступа ----------
@@ -259,19 +276,30 @@ bool drawWifiScreen(TFT_eSPI& tft) {
     tft.drawString("Connecting", cx, 140, 4);
     tft.setTextColor(TFT_WHITE, TFT_BLACK);
     tft.drawString(wifiName, cx, 175, 2);
+  } else if (!showPanelQr) {
+    // подключились: QR для приложения q.pot (имя, топик, ключ)
+    drawQR(tft, appPairLink());
+    tft.setTextColor(green, TFT_BLACK);
+    tft.drawString("Add to app", cx, 186, 4);
+    tft.setTextColor(TFT_WHITE, TFT_BLACK);
+    tft.drawString("q.pot app: tap +", cx, 218, 2);
+    tft.drawString("then Scan QR", cx, 236, 2);
+    tft.setTextColor(grey, TFT_BLACK);
+    tft.drawString(WiFi.localIP().toString(), cx, 266, 2);
+    tft.drawString("Tap: web panel QR", cx, 290, 2);
+    tft.drawString("Hold: close", cx, 307, 2);
   } else {
-    // подключились: QR с адресом панели
+    // QR с адресом веб-панели (работает только в той же сети Wi-Fi)
     drawQR(tft, "http://" + WiFi.localIP().toString());
     tft.setTextColor(green, TFT_BLACK);
-    tft.drawString("Connected!", cx, 186, 4);
-    tft.setTextColor(grey, TFT_BLACK);
-    tft.drawString("Panel:", cx, 218, 2);
+    tft.drawString("Web panel", cx, 186, 4);
     tft.setTextColor(TFT_WHITE, TFT_BLACK);
-    tft.drawString(WiFi.localIP().toString(), cx, 240, 4);
+    tft.drawString(WiFi.localIP().toString(), cx, 220, 4);
     tft.setTextColor(grey, TFT_BLACK);
-    tft.drawString("smartpot.local", cx, 268, 2);
-    tft.drawString("Scan QR from the", cx, 290, 2);
-    tft.drawString("same Wi-Fi network", cx, 307, 2);
+    tft.drawString("smartpot.local", cx, 248, 2);
+    tft.drawString("Same Wi-Fi only", cx, 268, 2);
+    tft.drawString("Tap: app QR", cx, 290, 2);
+    tft.drawString("Hold: close", cx, 307, 2);
   }
   return true;
 }
