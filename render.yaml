@@ -5,9 +5,9 @@ services:
     name: qpot-server
     runtime: node
     plan: free
-    rootDir: server
-    buildCommand: npm install --omit=dev
-    startCommand: npm start
+    # the server also serves the web page from app/www, so it needs the whole repo
+    buildCommand: cd server && npm install --omit=dev
+    startCommand: node server/server.js
     healthCheckPath: /
     envVars:
       - key: MQTT_URL

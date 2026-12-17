@@ -29,5 +29,20 @@ net.createServer(aedes.handle).listen(18830, async () => {
   assert.deepStrictEqual(gotCmd, cmd); console.log("command relayed ok");
   r = await fetch(base + "/api/cmd", {method: "POST", body: JSON.stringify({topic: T, cmd: {action: "rm -rf"}})});
   assert.strictEqual(r.status, 400); console.log("bad command rejected");
+  // web page + MQTT over the /mqtt WebSocket bridge
+  r = await fetch(base + "/app/"); assert.strictEqual(r.status, 200); assert.match(await r.text(), /app\.js/);
+  r = await fetch(base + "/app/config.js"); assert.match(await r.text(), /"transport": "mqtt"/);
+  r = await fetch(base + "/app/..%2f..%2fserver%2fserver.js"); assert.strictEqual(r.status, 404);
+  r = await fetch(base + "/", {headers: {Accept: "text/html"}, redirect: "manual"}); assert.strictEqual(r.status, 302);
+  console.log("web page served, path escape blocked");
+  const web = mqtt.connect("ws://127.0.0.1:18080/mqtt");
+  await new Promise((ok, no) => { web.on("connect", ok); web.on("error", no); });
+  const seen = new Promise(ok => web.on("message", (t, m) => t === T + "/state" && ok(JSON.parse(m))));
+  web.subscribe(T + "/#");
+  assert.strictEqual((await seen).mood, "HAPPY"); console.log("bridge: browser got retained state");
+  gotCmd = null; const c2 = {action: "stop", ts: Date.now(), sig: "b".repeat(64)};
+  web.publish(T + "/cmd", JSON.stringify(c2), {qos: 1});
+  await new Promise(r => setTimeout(r, 300)); assert.deepStrictEqual(gotCmd, c2); console.log("bridge: command reached the pot");
+  web.end(true);
   console.log("ALL OK"); process.exit(0);
 });

@@ -173,8 +173,11 @@
 <dialog id="setDlg" class="sheet">
  <form method="dialog">
   <h4>Settings</h4>
+  <div id="sUrlBox">
   <label class="fl">q.pot server<input id="sUrl" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://qpot-server.onrender.com"></label>
   <p class="hint">The app gets all pots through this server. See <code>server/README.md</code> to start one.</p>
+  </div>
+  <p class="hint" id="sMqtt" hidden></p>
   <div class="dl"><button value="cancel" formnovalidate>Cancel</button><button value="ok">Save</button></div>
   <button class="sline" id="replayIntro" value="intro">Show intro again <span>›</span></button>
   <p class="ver" id="ver">q.pot app</p>

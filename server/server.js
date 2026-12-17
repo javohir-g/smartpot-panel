@@ -10,9 +10,18 @@
 //   GET  /                          -> {ok, broker}               health check
 //   GET  /api/pots?t=<topic>&t=...  -> {<topic>: {online, sensor, state, history, updated}}
 //   POST /api/cmd  {topic, cmd}     -> publishes cmd to <topic>/cmd
+//
+// Web page (same look as the Android app, but real MQTT):
+//   GET  /app/...                   -> files of app/www; /app/config.js is made here
+//   WS   /mqtt                      -> MQTT over WebSocket, piped byte for byte to the
+//                                      broker's TCP port (browsers can't open TCP).
 
 const http = require("http");
+const net = require("net");
+const fs = require("fs");
+const path = require("path");
 const mqtt = require("mqtt");
+const {WebSocketServer} = require("ws");
 
 const PORT = +process.env.PORT || 3000;
 const MQTT_URL = process.env.MQTT_URL || "mqtt://turin.iotserver.uz:2890";
@@ -20,6 +29,8 @@ const MQTT_USER = process.env.MQTT_USER || "userTTPU";
 const MQTT_PASS = process.env.MQTT_PASS || "";
 const TOPIC_PREFIX = process.env.TOPIC_PREFIX || "ttpu/iot/";   // only pots under this prefix
 const MAX_POTS = +process.env.MAX_POTS || 200;
+const MAX_BRIDGES = +process.env.MAX_BRIDGES || 50;               // open browser MQTT connections
+const WEB_DIR = path.resolve(process.env.WEB_DIR || path.join(__dirname, "../app/www"));
 const FORGET_AFTER = 24 * 3600e3;                                 // drop a pot nobody asked about for a day
 
 // ---------- MQTT side ----------
@@ -93,10 +104,43 @@ function validCmd(c) {
   return c.action === "stop";
 }
 
+// ---------- web page ----------
+const TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml",
+  ".json": "application/json", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon"};
+
+function webConfig() {
+  // credentials come from the server's environment, not from the repo
+  return "window.POT_CONFIG = " + JSON.stringify({
+    transport: "mqtt", mqttUrl: "", user: MQTT_USER, pass: MQTT_PASS,
+    server: "", topic: "ttpu/iot/smartpot", maxSeconds: 20
+  }, null, 2) + ";\n";
+}
+function serveWeb(req, res, rel) {
+  if (rel === "" || rel === "/") rel = "/index.html";
+  if (rel === "/config.js") {
+    res.writeHead(200, {"Content-Type": TYPES[".js"], "Cache-Control": "no-store"});
+    return res.end(webConfig());
+  }
+  const file = path.join(WEB_DIR, path.normalize(decodeURIComponent(rel)).replace(/^([\\/]*\.\.)+/, ""));
+  if (!file.startsWith(WEB_DIR + path.sep)) return send(res, 404, {error: "not found"});
+  fs.readFile(file, (err, data) => {
+    if (err) return send(res, 404, {error: "not found"});
+    res.writeHead(200, {"Content-Type": TYPES[path.extname(file)] || "application/octet-stream",
+      "Cache-Control": "no-cache"});
+    res.end(data);
+  });
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   try {
     if (req.method === "OPTIONS") return send(res, 204, {});
+    if (req.method === "GET" && url.pathname === "/app") { res.writeHead(302, {Location: "/app/"}); return res.end(); }
+    if (req.method === "GET" && url.pathname.startsWith("/app/")) return serveWeb(req, res, url.pathname.slice(4));
+    if (req.method === "GET" && url.pathname === "/" && /text\/html/.test(req.headers.accept || "")) {
+      res.writeHead(302, {Location: "/app/"}); return res.end();   // a person in a browser: show the page
+    }
     if (req.method === "GET" && url.pathname === "/") return send(res, 200, {ok: true, broker: brokerUp, pots: pots.size});
 
     if (req.method === "GET" && url.pathname === "/api/pots") {
@@ -125,5 +169,31 @@ const server = http.createServer(async (req, res) => {
     send(res, 400, {error: "bad request"});
   }
 });
+// ---------- MQTT over WebSocket -> TCP bridge ----------
+const brokerAddr = new URL(MQTT_URL);
+const wss = new WebSocketServer({noServer: true, maxPayload: 256 * 1024,
+  handleProtocols: protos => protos.has("mqtt") ? "mqtt" : (protos.has("mqttv3.1") ? "mqttv3.1" : false)});
+let bridges = 0;
+
+server.on("upgrade", (req, sock, head) => {
+  const pathname = new URL(req.url, "http://x").pathname;
+  if (pathname !== "/mqtt" || bridges >= MAX_BRIDGES) { sock.destroy(); return; }
+  wss.handleUpgrade(req, sock, head, ws => {
+    bridges++;
+    const tcp = net.connect(+brokerAddr.port || 1883, brokerAddr.hostname);
+    const pending = [];
+    let open = false, done = false;
+    const close = () => {
+      if (done) return; done = true; bridges--;
+      tcp.destroy(); try { ws.close(); } catch {}
+    };
+    tcp.on("connect", () => { open = true; pending.forEach(b => tcp.write(b)); pending.length = 0; });
+    tcp.on("data", b => { if (ws.readyState === 1) ws.send(b); });
+    tcp.on("error", close); tcp.on("close", close);
+    ws.on("message", b => { if (open) tcp.write(b); else pending.push(b); });
+    ws.on("error", close); ws.on("close", close);
+  });
+});
+
 server.listen(PORT, () => console.log(`q.pot server on :${PORT}, broker ${MQTT_URL}, prefix ${TOPIC_PREFIX}`));
 module.exports = server;

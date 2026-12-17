@@ -30,7 +30,9 @@ const cleanUrl = u => String(u || "").trim().replace(/\/+$/, "");
 const okUrl = u => /^https?:\/\/[^\s\/]+/i.test(u);
 let serverUrl = cleanUrl(LS.server || C.server);
 if (!okUrl(serverUrl)) serverUrl = cleanUrl(C.server);
-const serverReady = () => okUrl(serverUrl);
+// Web page served by the q.pot server: talk real MQTT (over its /mqtt WebSocket bridge).
+const MQTT_MODE = C.transport === "mqtt";
+const serverReady = () => MQTT_MODE || okUrl(serverUrl);
 let brokerUp = true;      // the server's own link to the pots
 
 // ---------- Pots: any number, each on its own MQTT topic ----------
@@ -49,7 +51,7 @@ function sync() { const d = pot() ? D(pot()) : {st: {}, sensor: {}, online: null
 const MOOD_EN = {HAPPY:"Happy", LOVE:"Loved", NEUTRAL:"Okay", THIRSTY:"Thirsty", DRINKING:"Drinking", TOO_WET:"Too wet",
   HOT:"Too hot", COLD:"Too cold", DARK:"Too dark", TOO_BRIGHT:"Too bright", DRY_AIR:"Dry air", TANK_EMPTY:"Tank empty",
   SLEEP:"Sleeping", ERROR:"Sensor error", HELLO:"Hello!"};
-const statusOf = d => !connected ? (serverReady() ? "No server" : "Set up server") : !brokerUp ? "Server offline" : d.online === false ? "Offline"
+const statusOf = d => !connected ? (MQTT_MODE ? "No broker" : serverReady() ? "No server" : "Set up server") : !brokerUp ? "Server offline" : d.online === false ? "Offline"
   : d.online ? (MOOD_EN[d.st.mood] || "Online") : "Waiting…";
 const isLive = d => connected && d.online === true;
 
@@ -103,7 +105,7 @@ function renderHome() {
   $("grid").hidden = !pots.length;
   const warn = !serverReady() ? "Set the q.pot server address in Settings."
     : !pots.length ? ""
-    : !connected ? (lastPollErr || "Can't reach the q.pot server. Check the internet or Settings.")
+    : !connected ? (lastPollErr || (MQTT_MODE ? "Connecting to the MQTT broker…" : "Can't reach the q.pot server. Check the internet or Settings."))
     : !brokerUp ? "The server can't reach the pots right now." : "";
   $("brokerWarn").hidden = !warn; $("brokerWarnT").textContent = warn;
   // build cards once per pot, then only update text, so the face canvases keep running
@@ -136,7 +138,7 @@ function render() {
   if (potI < 0) { renderHome(); return; }
   const d = D(pot()), live = isLive(d);
   $("dot").className = live ? "ok" : connected && online === false ? "bad" : "";
-  $("stTxt").textContent = !connected ? "No server" : online === false ? "Offline" : online ? "Online" : "Waiting…";
+  $("stTxt").textContent = !connected ? (MQTT_MODE ? "No broker" : "No server") : online === false ? "Offline" : online ? "Online" : "Waiting…";
   $("potName").textContent = pot().name;
   $("dots").innerHTML = pots.length > 1 ? pots.map((_, i) => `<i class="${i === potI ? "on" : ""}"></i>`).join("") : "";
   $("soil").innerHTML = num(sensor.soil, "%");
@@ -172,7 +174,6 @@ function note(t, err, ok) {
 $("potBack").onclick = () => history.state && history.state.pot ? history.back() : route(null);
 $("potEdit").onclick = () => editPot(potI);
 
-// ---------- MQTT: one connection for all pots ----------
 // ---------- Data from the q.pot server (polling every few seconds) ----------
 const POLL_MS = 4000;
 let pollTimer = 0, polling = false, lastPollErr = "";
@@ -186,6 +187,7 @@ async function api(path, opts) {
   } finally { clearTimeout(t); }
 }
 async function poll() {
+  if (MQTT_MODE) return mqttSub();
   clearTimeout(pollTimer);
   if (polling) return;
   if (!serverReady() || !pots.length || document.hidden) { if (!serverReady()) connected = false; render(); pollTimer = setTimeout(poll, POLL_MS); return; }
@@ -215,7 +217,45 @@ async function poll() {
 }
 function restartPoll() { connected = false; lastPollErr = ""; render(); poll(); }
 const subAll = () => poll();                      // a pot was added or changed: ask right away
-document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !MQTT_MODE) poll(); });
+
+// ---------- Real MQTT (web page mode): one connection for all pots ----------
+let mq = null, mqSubbed = new Set();
+function mqttStart() {
+  const url = C.mqttUrl || (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/mqtt";
+  mq = mqtt.connect(url, {
+    username: C.user || undefined, password: C.pass || undefined,
+    clientId: "qpot-web-" + Math.random().toString(16).slice(2, 10),
+    reconnectPeriod: 3000, connectTimeout: 10000, clean: true, keepalive: 30
+  });
+  mq.on("connect", () => { connected = true; mqSubbed = new Set(); mqttSub(); render(); });
+  mq.on("close", () => { if (connected) { connected = false; render(); } });
+  mq.on("offline", () => { connected = false; render(); });
+  mq.on("error", e => console.warn("MQTT:", e.message));
+  mq.on("message", onMessage);
+}
+function mqttSub() {                              // follow exactly the topics of the saved pots
+  if (!mq) return mqttStart();
+  if (!mq.connected) return render();
+  const want = new Set(pots.map(p => p.topic));
+  for (const t of mqSubbed) if (!want.has(t)) { mq.unsubscribe(t + "/#"); mqSubbed.delete(t); }
+  for (const t of want) if (!mqSubbed.has(t)) { mq.subscribe(t + "/#", {qos: 0}); mqSubbed.add(t); }
+  render();
+}
+function onMessage(topic, buf) {
+  const s = buf.toString(), i = topic.lastIndexOf("/"), base = topic.slice(0, i), leaf = topic.slice(i + 1);
+  pots.filter(p => p.topic === base).forEach(p => {
+    const d = D(p);
+    if (leaf === "status") d.online = s === "online";
+    else if (leaf === "sensor") { try { d.sensor = JSON.parse(s); } catch {} }
+    else if (leaf === "history") { try { d.hist = toHist(JSON.parse(s)); } catch {} }
+    else if (leaf === "state") {
+      try { d.st = JSON.parse(s); } catch {}
+      if (p === pot() && pending) { clearTimeout(pending); pending = null; note("Done", false, true); setTimeout(() => !pending && note(""), 2000); }
+    }
+  });
+  sync(); render();
+}
 
 // ---------- Signed commands (same HMAC-SHA256 as the firmware) ----------
 const enc = new TextEncoder();
@@ -229,11 +269,15 @@ async function send(cmd, text) {
   const ts = Date.now();
   const str = cmd.action === "water" ? `water:${cmd.seconds}:${ts}` : cmd.action === "auto" ? `auto:${cmd.on ? 1 : 0}:${ts}` : `stop:${ts}`;
   try {
-    await api("/api/cmd", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({topic: pot().topic, cmd: {...cmd, ts, sig: await sign(str)}})});
+    const full = {...cmd, ts, sig: await sign(str)};
+    if (MQTT_MODE) {
+      if (!mq || !mq.connected) throw new Error("no connection to the broker");
+      mq.publish(pot().topic + "/cmd", JSON.stringify(full), {qos: 1});
+    } else await api("/api/cmd", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({topic: pot().topic, cmd: full})});
   } catch (e) { note("Couldn't send: " + e.message, true); return; }
   note(text);
-  setTimeout(poll, 1500);
+  if (!MQTT_MODE) setTimeout(poll, 1500);
   clearTimeout(pending);
   pending = setTimeout(() => { pending = null; note("The pot didn’t respond. Tap to check the control key.", true); }, 6000);
 }
@@ -480,6 +524,9 @@ if (CapApp) {
 function openSettings() {
   $("ver").textContent = "q.pot app " + (window.APP_BUILD || "dev");
   $("sUrl").value = serverUrl;
+  $("sUrlBox").hidden = MQTT_MODE;
+  $("sMqtt").hidden = !MQTT_MODE;
+  $("sMqtt").textContent = "Connected straight to the pots over MQTT" + (connected ? "." : " (connecting…).");
   $("setDlg").onclose = () => {
     const rv = $("setDlg").returnValue;
     if (rv === "intro") { showIntro(); return; }
@@ -537,9 +584,16 @@ const moodIdx = d => { const i = FaceVec.MOODS.indexOf(isLive(d) && d.st.mood ? 
 })();
 
 // ---------- Start ----------
+if (MQTT_MODE) {                                  // load the MQTT library only on the web page
+  const sc = document.createElement("script");
+  sc.src = "vendor/mqtt.min.js";
+  sc.onload = () => mqttStart();
+  sc.onerror = () => console.warn("mqtt.min.js didn't load");
+  document.head.appendChild(sc);
+}
 if ("serviceWorker" in navigator && location.protocol === "https:" && location.hostname !== "localhost")
   navigator.serviceWorker.register("sw.js").catch(() => {});
-poll();
+if (!MQTT_MODE) poll();
 history.replaceState(null, "");
 route(null);
 if (!LS.introDone) showIntro();
