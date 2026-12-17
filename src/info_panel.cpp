@@ -4,12 +4,11 @@
 #include "emotions.h"
 #include "weather.h"
 #include "ui_icons.h"
-#include "web.h"
+#include "wifi_setup.h"
 #include <WiFi.h>
 #include <Preferences.h>
 #include <time.h>
 
-namespace info {
 static const int Y0 = FACE_AREA_Y + FACE_AREA_H;
 static const int W = 170, H = 320 - Y0;
 static const int P_WATERING = 100;
@@ -28,7 +27,7 @@ static uint8_t mask = (1 << P_COUNT) - 1;
 static uint32_t lastDraw = 0, pageAt = 0, pumpTotal = 1;
 static bool wasPumping = false;
 
-void begin() {
+void infoBegin() {
   Preferences p; p.begin("ui", true);
   cur = constrain(p.getInt("page", 0), 0, P_COUNT - 1);
   rotS = p.getInt("rot", 10);
@@ -39,18 +38,18 @@ static void save() {
   Preferences p; p.begin("ui", false);
   p.putInt("page", cur); p.putInt("rot", rotS); p.putUChar("mask", mask); p.end();
 }
-int page() { return cur; }
-int rotate() { return rotS; }
+int currentPage() { return cur; }
+int pageRotate() { return rotS; }
 void setPage(int p) { if (p < 0 || p >= P_COUNT) return; cur = p; pageAt = millis(); save(); }
-void setRotate(int s) { rotS = constrain(s, 0, 3600); save(); }
-void setMask(uint8_t m) { mask = m & ((1 << P_COUNT) - 1); save(); }
+void setPageRotate(int s) { rotS = constrain(s, 0, 3600); save(); }
+void setPageMask(uint8_t m) { mask = m & ((1 << P_COUNT) - 1); save(); }
 uint8_t pageMask() { return mask; }
 static int following(int p) {
   for (int i = 0; i < P_COUNT; i++) {
     p = (p + 1) % P_COUNT;
     if (!(mask >> p & 1)) continue;
-    if (p == P_WEATHER && !weather::available()) continue;
-    if (p == P_BATTERY && !plant::readings().batOk) continue;
+    if (p == P_WEATHER && !weatherAvailable()) continue;
+    if (p == P_BATTERY && !plantReadings().batOk) continue;
     return p;
   }
   return p;
@@ -136,8 +135,8 @@ static void tile(int i, const PixIcon& ic, uint16_t tint, const String& value, u
 }
 
 static void pageSensors() {
-  const Readings& r = plant::readings();
-  const Settings& s = plant::settings();
+  const Readings& r = plantReadings();
+  const Settings& s = plantSettings();
   float soil = r.soilOk ? r.soilPct : NAN;
   uint16_t c = isnan(soil) ? C_DIM : soil < s.thresholdPct ? C_RED
              : (soil < s.thresholdPct + MOOD_NEUTRAL_MARGIN || soil >= MOOD_SOIL_TOO_WET) ? C_ORANGE : C_WHITE;
@@ -153,7 +152,7 @@ static void pageSensors() {
 static void pageClock() {
   static const char* MON[] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
   String tm = "--:--", date = "--";
-  bool ok = weather::timeOk();
+  bool ok = timeOk();
   if (ok) {
     time_t now = time(nullptr); struct tm t; localtime_r(&now, &t);
     char b[8]; snprintf(b, sizeof(b), "%02d:%02d", t.tm_hour, t.tm_min); tm = b;
@@ -166,8 +165,8 @@ static void pageClock() {
 }
 
 static void pageWeather() {
-  const WeatherNow& w = weather::now();
-  if (!weather::available()) {
+  const WeatherNow& w = currentWeather();
+  if (!weatherAvailable()) {
     weatherIcon(85, 8, 4, 2, true, C_DIM);
     text("SET CITY", 85, 84, 2, C_GRAY);
     text("IN WEB PANEL", 85, 104, 2, C_GRAY);
@@ -178,7 +177,7 @@ static void pageWeather() {
 }
 
 static void pagePlant() {
-  const Readings& r = plant::readings();
+  const Readings& r = plantReadings();
   float soil = r.soilOk ? r.soilPct : NAN;
   icon(IC_DROP, 10, 56, 2, C_BLUE);
   bar(36, 64, 58, 12, soil, C_BLUE);
@@ -186,7 +185,7 @@ static void pagePlant() {
 }
 
 static void pageBattery() {
-  const Readings& r = plant::readings();
+  const Readings& r = plantReadings();
   const int bw = 96, bh = 48, x = (W - bw - 8) / 2, y = 8, t = 4;
   float pct = r.batOk ? r.batPct : NAN;
   uint16_t c = isnan(pct) ? C_DIM : pct < 20 ? C_RED : pct < 50 ? C_YELLOW : C_GREEN;
@@ -204,7 +203,7 @@ static void pageBattery() {
 }
 
 static void pageWifi() {
-  bool on = web::online();
+  bool on = wifiOnline();
   int rssi = on ? WiFi.RSSI() : -127;
   int lvl = !on ? 0 : rssi > -55 ? 4 : rssi > -65 ? 3 : rssi > -75 ? 2 : 1;
   for (int i = 0; i < 4; i++) {
@@ -223,7 +222,7 @@ static void pageWifi() {
 static void pageWatering() {
   iconC(IC_DROP, 85, 4, 4, C_BLUE);
   text("WATERING", 85, 68, 3, C_WHITE);
-  float done = 100.f * (1.f - plant::pumpLeftMs() / (float)pumpTotal);
+  float done = 100.f * (1.f - pumpLeftMs() / (float)pumpTotal);
   bar(15, 102, 140, 12, done, C_BLUE);
 }
 
@@ -235,10 +234,10 @@ static void dots() {
     spr->fillSmoothCircle(85 + (k * 2 - (n - 1)) * 6, 143, 3, list[k] == cur ? C_WHITE : C_DOT, C_BG);
 }
 
-void draw(TFT_eSPI& tft, bool force) {
+void infoDraw(TFT_eSPI& tft, bool force) {
   uint32_t now = millis();
-  bool pumping = plant::pumping();
-  if (pumping && !wasPumping) pumpTotal = max<uint32_t>(plant::pumpLeftMs(), 1);
+  bool pumping = isPumping();
+  if (pumping && !wasPumping) pumpTotal = max<uint32_t>(pumpLeftMs(), 1);
   if (!pumping && wasPumping) pageAt = now;
   wasPumping = pumping;
   if (!pumping && rotS > 0 && now - pageAt >= rotS * 1000UL) nextPage();
@@ -271,5 +270,4 @@ void draw(TFT_eSPI& tft, bool force) {
     }
   } else spr->pushSprite(0, Y0);
   shown = want;
-}
 }

@@ -2,7 +2,5 @@
 
 #include <Arduino.h>
 
-namespace mqtt_link {
-  void begin();
-  void loop();
-}
+void mqttBegin();
+void mqttLoop();

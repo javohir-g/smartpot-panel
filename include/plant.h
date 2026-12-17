@@ -19,37 +19,30 @@ struct Readings {
   bool  batOk; float batV, batPct;
 };
 
-struct SimValues { bool on; float soil, temp, hum, bat; };
-
 struct HistPoint { uint32_t t; float soil, temp, hum; };
 struct PlantEvent { uint32_t t; char text[48]; };
 
-namespace plant {
-  void begin();
-  void update(uint32_t now);
+void plantBegin();
+void plantUpdate(uint32_t now);
 
-  const Readings& readings();
-  Settings& settings();
-  void saveSettings();
-  bool calibrate(bool dry);
+const Readings& plantReadings();
+Settings& plantSettings();
+void saveSettings();
+bool calibrateSoil(bool dry);
 
-  bool anySensor();
-  PlantState state();
+PlantState getPlantState();
 
-  bool pumpAvailable();
-  bool pumping();
-  uint32_t pumpLeftMs();
-  const char* waterNow(uint8_t seconds);
-  void stopPump();
-  int32_t lastWateredAgoS();
-  uint16_t waterCount();
+bool pumpAvailable();
+bool isPumping();
+uint32_t pumpLeftMs();
+const char* waterNow(uint8_t seconds);
+void stopPump();
+int32_t lastWateredAgoS();
+uint16_t waterCount();
 
-  int historyCount();
-  const HistPoint& history(int i);
-  int eventCount();
-  const PlantEvent& event(int i);
-  void logEvent(const char* fmt, ...);
+int historyCount();
+const HistPoint& historyPoint(int i);
+int eventCount();
+const PlantEvent& eventAt(int i);
+void logEvent(const char* fmt, ...);
 
-  void setSim(const SimValues& v);
-  const SimValues& sim();
-}

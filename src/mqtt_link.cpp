@@ -1,234 +1,377 @@
-#include "mqtt_link.h"
-#include "config.h"
+// Связь горшка с интернетом через MQTT.
+//
+// Горшок подключается к брокеру и:
+//   - отправляет (publish) свои данные в топики status, state, sensor, history;
+//   - слушает (subscribe) топик cmd и выполняет команды: полить, остановить, автополив.
+// Каждая команда подписана секретным ключом DEVICE_TOKEN (HMAC-SHA256),
+// поэтому чужие команды горшок не выполнит.
 
-#if HAS_MQTT
 #include <WiFi.h>
-#include <WiFiClient.h>
 #include <PubSubClient.h>
 #define ARDUINOJSON_USE_LONG_LONG 1
 #include <ArduinoJson.h>
 #include <Preferences.h>
-#include <mbedtls/md.h>
-#include <sys/time.h>
+#include "mqtt_link.h"
+#include "config.h"
 #include "secrets.h"
 #include "plant.h"
 #include "weather.h"
 #include "web.h"
+#include "wifi_setup.h"
+#include "security.h"
 
-namespace mqtt_link {
-static const char* const T_STATUS = MQTT_BASE_TOPIC "/status";
-static const char* const T_STATE  = MQTT_BASE_TOPIC "/state";
-static const char* const T_SENSOR = MQTT_BASE_TOPIC "/sensor";
-static const char* const T_CMD    = MQTT_BASE_TOPIC "/cmd";
-static const char* const T_HIST   = MQTT_BASE_TOPIC "/history";
+// ---------- Топики ----------
+const char* TOPIC_STATUS  = MQTT_BASE_TOPIC "/status";    // online / offline
+const char* TOPIC_STATE   = MQTT_BASE_TOPIC "/state";     // эмоция, насос, настройки
+const char* TOPIC_SENSOR  = MQTT_BASE_TOPIC "/sensor";    // почва, температура, влажность
+const char* TOPIC_HISTORY = MQTT_BASE_TOPIC "/history";   // история за 24 часа
+const char* TOPIC_CMD     = MQTT_BASE_TOPIC "/cmd";       // команды от панели
 
-static const uint32_t RETRY_MIN_MS  = 5000;
-static const uint32_t RETRY_MAX_MS  = 60000;
-static const uint32_t CHECK_MS      = 2000;
-static const uint32_t HEARTBEAT_MS  = 60000;
-static const long long CMD_MAX_AGE_MS = 120000;
+// ---------- Настройки времени ----------
+const unsigned long RECONNECT_TIME = 10000;      // повторить подключение через 10 с
+const unsigned long SEND_INTERVAL  = 5000;       // отправлять данные каждые 5 с
+const long long     MAX_CMD_AGE    = 120000;     // команда старше 2 минут не принимается
 
-static WiFiClient net;
-static PubSubClient mq(net);
-static bool up = false, failLogged = false;
-static uint32_t lastTry = 0, retryMs = RETRY_MIN_MS, lastCheck = 0;
-static uint32_t stateAt = 0, sensorAt = 0;
-static String sentState, sentSensor, clientId;
-static uint32_t sentHistT = 0;
-static long long lastCmdTs = 0;
+// ---------- Переменные ----------
+WiFiClient espClient;
+PubSubClient mqtt_client(espClient);
+String mqttClientId;
 
-static void publish(const char* topic, const String& s) {
-  if (!mq.publish(topic, s.c_str(), true)) Serial.printf("[mqtt] не удалось отправить в %s\n", topic);
-}
+bool mqttWasConnected = false;
+unsigned long lastConnectTry = 0;
+unsigned long lastSendTime = 0;
+uint32_t lastHistorySent = 0;   // время последней точки истории, которую уже отправили
 
-static String buildState() {
-  const Settings& st = plant::settings();
-  JsonDocument d;
-  d["mood"] = moodName(currentMood());
-  d["pumping"] = plant::pumping();
-  d["auto"] = st.autoWater;
-  d["threshold"] = st.thresholdPct;
-  d["pumpSeconds"] = st.pumpSeconds;
-  d["pumpAvailable"] = plant::pumpAvailable();
-  d["waterCount"] = plant::waterCount();
-  int32_t ago = plant::lastWateredAgoS();
-  if (ago >= 0) d["lastWateredS"] = ago / 60 * 60;
-  else d["lastWateredS"] = nullptr;
-  String s; serializeJson(d, s); return s;
-}
+long long lastCommandTime = 0;   // время последней выполненной команды (защита от повтора)
 
-static String buildSensor() {
-  const Readings& r = plant::readings();
-  JsonDocument d;
-  if (r.soilOk) d["soil"] = (int)lroundf(r.soilPct); else d["soil"] = nullptr;
-  if (r.airOk) {
-    d["temperature"] = roundf(r.tempC * 10) / 10;
-    d["humidity"] = (int)lroundf(r.airHumPct);
-  } else { d["temperature"] = nullptr; d["humidity"] = nullptr; }
-  if (r.batOk) d["battery"] = (int)lroundf(r.batPct); else d["battery"] = nullptr;
-  String s; serializeJson(d, s); return s;
-}
+// ---------- Отправка одного сообщения ----------
 
-// История датчиков (точка раз в HISTORY_STEP_S, до HISTORY_LEN точек):
-// {"now":<unix-время или 0>,"step":300,"ago":[сек назад...],"soil":[...],"temp":[...],"hum":[...]}
-static void addNum(String& j, float v, int dec) {
-  if (isnan(v)) { j += "null"; return; }
-  char b[12]; snprintf(b, sizeof(b), dec ? "%.1f" : "%.0f", v); j += b;
-}
-
-static void publishHistory(bool force) {
-  int n = plant::historyCount();
-  if (!n) return;
-  uint32_t newest = plant::history(n - 1).t;
-  if (!force && newest == sentHistT) return;
-  uint32_t upS = millis() / 1000;
-  String j; j.reserve(64 + n * 24);
-  j += "{\"now\":"; j += weather::timeOk() ? (uint32_t)time(nullptr) : 0;
-  j += ",\"step\":"; j += HISTORY_STEP_S;
-  const char* keys[] = {"ago", "soil", "temp", "hum"};
-  for (int k = 0; k < 4; k++) {
-    j += ",\""; j += keys[k]; j += "\":[";
-    for (int i = 0; i < n; i++) {
-      const HistPoint& p = plant::history(i);
-      if (i) j += ',';
-      if (k == 0) j += upS - p.t;
-      else addNum(j, k == 1 ? p.soil : k == 2 ? p.temp : p.hum, k == 2 ? 1 : 0);
-    }
-    j += "]";
-  }
-  j += "}";
-  // Потоковая отправка: буфер PubSubClient маленький, а история ~7 КБ
-  if (mq.beginPublish(T_HIST, j.length(), true) && mq.print(j) == j.length() && mq.endPublish()) sentHistT = newest;
-  else Serial.println("[mqtt] не удалось отправить историю");
-}
-
-static void report(bool force) {
-  uint32_t now = millis();
-  String s = buildState();
-  if (force || s != sentState || now - stateAt > HEARTBEAT_MS) { publish(T_STATE, s); sentState = s; stateAt = now; }
-  s = buildSensor();
-  if (force || s != sentSensor || now - sensorAt > HEARTBEAT_MS) { publish(T_SENSOR, s); sentSensor = s; sensorAt = now; }
-  publishHistory(force);
-}
-
-static long long nowMs() {
-  struct timeval tv; gettimeofday(&tv, nullptr);
-  return (long long)tv.tv_sec * 1000 + tv.tv_usec / 1000;
-}
-
-static void hmacHex(const char* msg, char out[65]) {
-  uint8_t mac[32];
-  mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), (const uint8_t*)DEVICE_TOKEN,
-                  strlen(DEVICE_TOKEN), (const uint8_t*)msg, strlen(msg), mac);
-  for (int i = 0; i < 32; i++) snprintf(out + i * 2, 3, "%02x", mac[i]);
-}
-
-static bool sameSecret(const char* a, const char* b) {
-  size_t n = strlen(a);
-  if (n != strlen(b)) return false;
-  uint8_t diff = 0;
-  for (size_t i = 0; i < n; i++) diff |= a[i] ^ b[i];
-  return diff == 0;
-}
-
-static void reject(const char* why) { Serial.printf("[mqtt] команда отклонена: %s\n", why); }
-
-static void handleCommand(const byte* payload, unsigned int len) {
-  JsonDocument d;
-  if (deserializeJson(d, payload, len)) return reject("неверный JSON");
-  const char* action = d["action"] | "";
-  long long ts = d["ts"] | 0LL;
-  const char* sig = d["sig"] | "";
-  if (ts <= 0) return reject("нет ts");
-
-  char msg[64];
-  int seconds = 0; bool on = false;
-  if (!strcmp(action, "water")) {
-    seconds = d["seconds"] | 0;
-    if (seconds < 1 || seconds > PUMP_MAX_SECONDS) return reject("seconds вне 1..PUMP_MAX_SECONDS");
-    snprintf(msg, sizeof(msg), "water:%d:%lld", seconds, ts);
-  } else if (!strcmp(action, "stop")) {
-    snprintf(msg, sizeof(msg), "stop:%lld", ts);
-  } else if (!strcmp(action, "auto")) {
-    if (!d["on"].is<bool>()) return reject("для auto нужен on");
-    on = d["on"];
-    snprintf(msg, sizeof(msg), "auto:%d:%lld", on ? 1 : 0, ts);
-  } else return reject("action: water, stop или auto");
-
-  char expected[65];
-  hmacHex(msg, expected);
-  if (!sameSecret(sig, expected)) return reject("неверная подпись (проверьте DEVICE_TOKEN)");
-  if (!weather::timeOk()) return reject("часы ещё не синхронизированы");
-  long long skew = nowMs() - ts;
-  if (skew > CMD_MAX_AGE_MS || skew < -CMD_MAX_AGE_MS) return reject("ts отличается от часов больше чем на 2 мин");
-  if (ts <= lastCmdTs) return reject("уже выполнена (повтор)");
-  lastCmdTs = ts;
-  Preferences p; p.begin("mqtt", false); p.putULong64("ts", (uint64_t)ts); p.end();
-
-  if (seconds) {
-    const char* err = plant::waterNow(seconds);
-    if (err) Serial.printf("[mqtt] полив не начат: %s\n", err);
-    else plant::logEvent("Полив %d с по MQTT", seconds);
-  } else if (!strcmp(action, "stop")) {
-    plant::stopPump();
+// retained = true: брокер запоминает последнее сообщение и сразу отдаёт его новой панели.
+void publishMessage(const char* topic, String message) {
+  if (mqtt_client.publish(topic, message.c_str(), true)) {
+    Serial.print("[MQTT] Published to ");
+    Serial.print(topic);
+    Serial.print(": ");
+    Serial.println(message);
   } else {
-    plant::settings().autoWater = on;
-    plant::saveSettings();
-    plant::logEvent("Автополив %s по MQTT", on ? "вкл" : "выкл");
+    Serial.print("[MQTT] Failed to publish to ");
+    Serial.println(topic);
   }
-  report(false);
 }
 
-static void onMessage(char* topic, byte* payload, unsigned int len) {
-  if (!strcmp(topic, T_CMD)) handleCommand(payload, len);
+// ---------- Подготовка JSON с данными ----------
+
+// {"mood":"HAPPY","pumping":false,"auto":true,"threshold":35,"pumpSeconds":4,"pumpAvailable":true,"timestamp":1797000000}
+String makeStateJson() {
+  Settings& settings = plantSettings();
+  JsonDocument doc;
+  doc["mood"] = moodName(currentMood());
+  doc["pumping"] = isPumping();
+  doc["auto"] = settings.autoWater;
+  doc["threshold"] = settings.thresholdPct;
+  doc["pumpSeconds"] = settings.pumpSeconds;
+  doc["pumpAvailable"] = pumpAvailable();
+  doc["timestamp"] = time(nullptr);     // секунды с 1970 года (время из NTP)
+
+  String json;
+  serializeJson(doc, json);
+  return json;
 }
 
-void begin() {
-  Preferences p; p.begin("mqtt", true); lastCmdTs = (long long)p.getULong64("ts", 0); p.end();
-  clientId = "pot-" + WiFi.macAddress(); clientId.replace(":", "");
-  mq.setServer(MQTT_HOST, MQTT_PORT);
-  mq.setCallback(onMessage);
-  mq.setBufferSize(512);
-  mq.setKeepAlive(15);
-  mq.setSocketTimeout(3);
-  Serial.printf("[mqtt] брокер %s:%d, топики %s/...\n", MQTT_HOST, MQTT_PORT, MQTT_BASE_TOPIC);
+// {"soil":58,"temperature":24.6,"humidity":52,"timestamp":1797000000}
+// Если датчик не работает — вместо числа null.
+String makeSensorJson() {
+  const Readings& r = plantReadings();
+  JsonDocument doc;
+
+  if (r.soilOk) {
+    doc["soil"] = round(r.soilPct);
+  } else {
+    doc["soil"] = nullptr;
+  }
+
+  if (r.airOk) {
+    doc["temperature"] = round(r.tempC * 10) / 10;   // одна цифра после запятой
+    doc["humidity"] = round(r.airHumPct);
+  } else {
+    doc["temperature"] = nullptr;
+    doc["humidity"] = nullptr;
+  }
+
+  doc["timestamp"] = time(nullptr);
+
+  String json;
+  serializeJson(doc, json);
+  return json;
 }
 
-void loop() {
-  if (!web::online()) {
-    if (up) {
-      net.stop(); up = false; failLogged = false;
-      Serial.println("[mqtt] отключён: нет Wi-Fi");
+// Добавить число в массив JSON (или null, если значения нет).
+void addValue(JsonArray list, float value, int decimals) {
+  if (isnan(value)) {
+    list.add(nullptr);
+  } else if (decimals == 1) {
+    list.add(round(value * 10) / 10);
+  } else {
+    list.add(round(value));
+  }
+}
+
+// История: {"now":..., "step":300, "ago":[...], "soil":[...], "temp":[...], "hum":[...]}
+// ago — сколько секунд назад снята каждая точка.
+void sendHistory(bool force) {
+  int count = historyCount();
+  if (count == 0) return;
+
+  // новых точек не появилось — повторно не отправляем
+  uint32_t newest = historyPoint(count - 1).t;
+  if (!force && newest == lastHistorySent) return;
+
+  JsonDocument doc;
+  if (timeOk()) {
+    doc["now"] = (uint32_t)time(nullptr);
+  } else {
+    doc["now"] = 0;
+  }
+  doc["step"] = HISTORY_STEP_S;
+
+  JsonArray ago  = doc["ago"].to<JsonArray>();
+  JsonArray soil = doc["soil"].to<JsonArray>();
+  JsonArray temp = doc["temp"].to<JsonArray>();
+  JsonArray hum  = doc["hum"].to<JsonArray>();
+
+  uint32_t uptime = millis() / 1000;
+  for (int i = 0; i < count; i++) {
+    const HistPoint& p = historyPoint(i);
+    ago.add(uptime - p.t);
+    addValue(soil, p.soil, 0);
+    addValue(temp, p.temp, 1);
+    addValue(hum, p.hum, 0);
+  }
+
+  String json;
+  serializeJson(doc, json);
+  // историю (несколько КБ) целиком не печатаем — только сколько точек
+  if (mqtt_client.publish(TOPIC_HISTORY, json.c_str(), true)) {
+    lastHistorySent = newest;
+    Serial.print("[MQTT] Published to ");
+    Serial.print(TOPIC_HISTORY);
+    Serial.print(": ");
+    Serial.print(count);
+    Serial.println(" points");
+  } else {
+    Serial.print("[MQTT] Failed to publish to ");
+    Serial.println(TOPIC_HISTORY);
+  }
+}
+
+// ---------- Отправка данных ----------
+
+// Состояние и датчики отправляем всегда, историю — только если появилась новая точка.
+void sendData() {
+  publishMessage(TOPIC_STATE, makeStateJson());
+  publishMessage(TOPIC_SENSOR, makeSensorJson());
+  sendHistory(false);
+}
+
+void rejectCommand(const char* reason) {
+  Serial.print("[MQTT] команда отклонена: ");
+  Serial.println(reason);
+}
+
+// ---------- Выполнение команды ----------
+// Примеры команд:
+//   {"action":"water","seconds":4,"ts":1797000000000,"sig":"..."}
+//   {"action":"stop","ts":...,"sig":"..."}
+//   {"action":"auto","on":true,"ts":...,"sig":"..."}
+
+void handleCommand(byte* payload, unsigned int length) {
+  JsonDocument doc;
+  if (deserializeJson(doc, payload, length)) {
+    rejectCommand("неверный JSON");
+    return;
+  }
+
+  String action = doc["action"].as<String>();
+  long long ts = doc["ts"].as<long long>();          // время отправки, мс с 1970 года
+  String signature = doc["sig"].as<String>();
+  int seconds = 0;
+  bool autoOn = false;
+
+  if (ts <= 0) {
+    rejectCommand("нет времени ts");
+    return;
+  }
+
+  // 1. Собираем текст, который должна была подписать панель
+  char text[64];
+  if (action == "water") {
+    seconds = doc["seconds"].as<int>();
+    if (seconds < 1 || seconds > PUMP_MAX_SECONDS) {
+      rejectCommand("неверное число секунд");
+      return;
+    }
+    sprintf(text, "water:%d:%lld", seconds, ts);
+  } else if (action == "stop") {
+    sprintf(text, "stop:%lld", ts);
+  } else if (action == "auto") {
+    if (!doc["on"].is<bool>()) {
+      rejectCommand("для auto нужен on");
+      return;
+    }
+    autoOn = doc["on"];
+    sprintf(text, "auto:%d:%lld", autoOn, ts);
+  } else {
+    rejectCommand("неизвестная команда");
+    return;
+  }
+
+  // 2. Проверяем подпись
+  if (!sameSignature(signature, makeSignature(text))) {
+    rejectCommand("неверная подпись");
+    return;
+  }
+
+  // 3. Проверяем время: команда не старше 2 минут и новее предыдущей
+  if (!timeOk()) {
+    rejectCommand("часы ещё не синхронизированы");
+    return;
+  }
+  long long nowMs = (long long)time(nullptr) * 1000;
+  long long age = nowMs - ts;
+  if (age > MAX_CMD_AGE || age < -MAX_CMD_AGE) {
+    rejectCommand("команда слишком старая");
+    return;
+  }
+  if (ts <= lastCommandTime) {
+    rejectCommand("повтор старой команды");
+    return;
+  }
+
+  // запоминаем время команды во флеш-памяти, чтобы повтор не сработал даже после перезагрузки
+  lastCommandTime = ts;
+  Preferences prefs;
+  prefs.begin("mqtt", false);
+  prefs.putULong64("ts", ts);
+  prefs.end();
+
+  // 4. Выполняем
+  if (action == "water") {
+    const char* error = waterNow(seconds);
+    if (error) {
+      Serial.print("[MQTT] полив не начат: ");
+      Serial.println(error);
+    } else {
+      logEvent("Полив %d с по MQTT", seconds);
+    }
+  } else if (action == "stop") {
+    stopPump();
+  } else if (action == "auto") {
+    plantSettings().autoWater = autoOn;
+    saveSettings();
+    if (autoOn) {
+      logEvent("Автополив вкл по MQTT");
+    } else {
+      logEvent("Автополив выкл по MQTT");
+    }
+  }
+
+  sendData();   // сразу показать панели новое состояние
+}
+
+// Вызывается библиотекой, когда приходит сообщение из подписанного топика.
+void mqttCallback(char* topic, byte* payload, unsigned int length) {
+  // печатаем, что пришло (как в Lab 3)
+  String message = "";
+  for (unsigned int i = 0; i < length; i++) {
+    message += (char)payload[i];
+  }
+  Serial.print("[MQTT] Received on ");
+  Serial.print(topic);
+  Serial.print(": ");
+  Serial.println(message);
+
+  if (strcmp(topic, TOPIC_CMD) == 0) {
+    handleCommand(payload, length);
+  }
+}
+
+// ---------- Подключение к брокеру ----------
+// В Lab 3 подключение ждёт в цикле while с delay(5000). Здесь так нельзя:
+// в том же loop() работает насос, экран и кнопка, и задержка их бы "заморозила"
+// (например, насос не выключился бы вовремя). Поэтому одна попытка за вызов,
+// а повтор — из mqttLoop() через 10 секунд.
+
+void connectMQTT() {
+  Serial.println("[MQTT] Connecting to MQTT broker...");
+
+  // Last Will: если горшок пропадёт, брокер сам запишет "offline" в status
+  bool ok = mqtt_client.connect(mqttClientId.c_str(), MQTT_USER, MQTT_PASSWORD,
+                                TOPIC_STATUS, 1, true, "offline");
+  if (!ok) {
+    Serial.print("[MQTT] Connection failed, rc=");
+    Serial.println(mqtt_client.state());
+    return;
+  }
+
+  Serial.println("[MQTT] Connected to MQTT broker!");
+  logEvent("MQTT: подключён к брокеру");
+  mqttWasConnected = true;
+
+  mqtt_client.subscribe(TOPIC_CMD, 1);           // слушаем команды (QoS 1)
+  Serial.print("[MQTT] Subscribed to topic: ");
+  Serial.println(TOPIC_CMD);
+
+  publishMessage(TOPIC_STATUS, "online");        // сообщаем, что мы в сети
+  sendData();                                    // и сразу отправляем все данные
+  sendHistory(true);                             // историю тоже, даже если она не менялась
+}
+
+// ---------- begin и loop ----------
+
+void mqttBegin() {
+  // вспоминаем время последней команды (защита от повтора)
+  Preferences prefs;
+  prefs.begin("mqtt", true);
+  lastCommandTime = prefs.getULong64("ts", 0);
+  prefs.end();
+
+  // уникальное имя клиента из MAC-адреса платы: pot-A1B2C3D4E5F6
+  mqttClientId = "pot-" + WiFi.macAddress();
+  mqttClientId.replace(":", "");
+
+  mqtt_client.setServer(MQTT_HOST, MQTT_PORT);
+  mqtt_client.setCallback(mqttCallback);
+  mqtt_client.setBufferSize(8192);      // история за 24 часа занимает несколько КБ
+  mqtt_client.setKeepAlive(15);         // брокер поймёт, что горшок пропал, примерно через 20 с
+  mqtt_client.setSocketTimeout(3);
+}
+
+void mqttLoop() {
+  // нет Wi-Fi — MQTT не работает
+  if (!wifiOnline()) {
+    return;
+  }
+
+  // подключены — принимаем сообщения и каждые 5 с отправляем данные (как в Lab 3)
+  if (mqtt_client.connected()) {
+    mqtt_client.loop();
+    if (millis() - lastSendTime >= SEND_INTERVAL) {
+      lastSendTime = millis();
+      sendData();
     }
     return;
   }
-  if (mq.connected()) {
-    mq.loop();
-    uint32_t now = millis();
-    if (now - lastCheck >= CHECK_MS) { lastCheck = now; report(false); }
-    return;
-  }
-  if (up) { up = false; failLogged = false; Serial.printf("[mqtt] связь потеряна (%d)\n", mq.state()); lastTry = 0; }
-  if (lastTry && millis() - lastTry < retryMs) return;
-  lastTry = millis();
 
-  if (!mq.connect(clientId.c_str(), MQTT_USER, MQTT_PASSWORD, T_STATUS, 1, true, "offline")) {
-    if (!failLogged) { Serial.printf("[mqtt] не подключиться к %s:%d (код %d), повторяю\n", MQTT_HOST, MQTT_PORT, mq.state()); failLogged = true; }
-    retryMs = min(retryMs * 2, RETRY_MAX_MS);
-    return;
+  // связь была, но пропала
+  if (mqttWasConnected) {
+    Serial.println("[MQTT] MQTT disconnected! Reconnecting...");
+    mqttWasConnected = false;
+    lastConnectTry = 0;      // пробуем переподключиться сразу
   }
-  up = true; failLogged = false; retryMs = RETRY_MIN_MS;
-  Serial.printf("[mqtt] подключён как %s\n", clientId.c_str());
-  plant::logEvent("MQTT: подключён к брокеру");
-  mq.subscribe(T_CMD, 1);
-  mq.publish(T_STATUS, "online", true);
-  report(true);
-}
-}
 
-#else
-namespace mqtt_link {
-void begin() {}
-void loop() {}
+  // не подключены — пробуем раз в 10 секунд
+  if (lastConnectTry == 0 || millis() - lastConnectTry >= RECONNECT_TIME) {
+    lastConnectTry = millis();
+    connectMQTT();
+  }
 }
-#endif

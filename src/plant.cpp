@@ -4,7 +4,6 @@
 #include <DHT.h>
 #include <stdarg.h>
 
-namespace plant {
 static Settings S;
 static Readings R;
 static Preferences prefs;
@@ -24,7 +23,6 @@ static PlantEvent ev[EV_LEN];
 static int evHead = 0, evCnt = 0;
 
 static const uint32_t JUST_WATERED_MS = 60000;
-static SimValues SIMV = {false, 45, 23, 50, 76};
 static float batFilt = NAN;
 
 void logEvent(const char* fmt, ...) {
@@ -39,10 +37,10 @@ void logEvent(const char* fmt, ...) {
 }
 
 int eventCount() { return evCnt; }
-const PlantEvent& event(int i) { return ev[(evHead - 1 - i + EV_LEN * 2) % EV_LEN]; }
+const PlantEvent& eventAt(int i) { return ev[(evHead - 1 - i + EV_LEN * 2) % EV_LEN]; }
 
 int historyCount() { return histCnt; }
-const HistPoint& history(int i) { return hist[(histHead - histCnt + i + HISTORY_LEN) % HISTORY_LEN]; }
+const HistPoint& historyPoint(int i) { return hist[(histHead - histCnt + i + HISTORY_LEN) % HISTORY_LEN]; }
 
 static void loadSettings() {
   prefs.begin("pot", true);
@@ -70,11 +68,10 @@ void saveSettings() {
   prefs.end();
 }
 
-Settings& settings() { return S; }
-const Readings& readings() { return R; }
+Settings& plantSettings() { return S; }
+const Readings& plantReadings() { return R; }
 
-bool anySensor() { return HAS_SOIL || HAS_DHT || SIMV.on; }
-bool pumpAvailable() { return HAS_PUMP || SIMV.on; }
+bool pumpAvailable() { return HAS_PUMP; }
 
 static int readSoilRaw() {
   uint32_t sum = 0;
@@ -88,7 +85,7 @@ static float soilPctFromRaw(int raw) {
   return constrain(p, 0.0f, 100.0f);
 }
 
-bool calibrate(bool dry) {
+bool calibrateSoil(bool dry) {
   if (!HAS_SOIL) return false;
   int raw = readSoilRaw();
   if (dry) S.soilDryRaw = raw; else S.soilWetRaw = raw;
@@ -136,14 +133,6 @@ static void readSensors() {
   }
 
   readBattery();
-
-  if (SIMV.on) {
-    R.batOk = !isnan(SIMV.bat); R.batPct = SIMV.bat;
-    R.batV = R.batOk ? 3.0f + 1.2f * SIMV.bat / 100 : NAN;
-    R.sensorError = false;
-    R.soilOk = !isnan(SIMV.soil); R.soilPct = SIMV.soil;
-    R.airOk = !isnan(SIMV.temp) || !isnan(SIMV.hum); R.tempC = SIMV.temp; R.airHumPct = SIMV.hum;
-  }
 }
 
 #if PUMP_PWM
@@ -158,7 +147,7 @@ static void writePumpDuty(int d) {
 
 static void setPump(bool on) {
   pumpOn = on;
-  if (!HAS_PUMP || (on && SIMV.on)) return;
+  if (!HAS_PUMP) return;
 #if PUMP_PWM
   if (!on) writePumpDuty(0);
 #else
@@ -168,7 +157,7 @@ static void setPump(bool on) {
 
 static void pumpRamp(uint32_t now) {
 #if PUMP_PWM
-  if (!HAS_PUMP || !pumpOn || SIMV.on) return;
+  if (!HAS_PUMP || !pumpOn) return;
   uint32_t t = now - pumpStart;
   int d = t >= PUMP_SOFTSTART_MS ? PUMP_DUTY_MAX : (int)(PUMP_DUTY_MAX * t / PUMP_SOFTSTART_MS);
   writePumpDuty(max(d, 1));
@@ -176,7 +165,7 @@ static void pumpRamp(uint32_t now) {
 }
 
 const char* waterNow(uint8_t seconds) {
-  if (!HAS_PUMP && !SIMV.on) return "насос не подключён (HAS_PUMP 0 в config.h)";
+  if (!HAS_PUMP) return "насос не подключён (HAS_PUMP 0 в config.h)";
   if (pumpOn)     return "насос уже работает";
   seconds = constrain(seconds, 1, PUMP_MAX_SECONDS);
   pumpStart = millis(); pumpDur = seconds * 1000UL;
@@ -189,27 +178,14 @@ void stopPump() {
   if (!pumpOn) return;
   setPump(false);
   lastWaterEnd = millis(); everWatered = true; waterCnt++;
-  if (SIMV.on && !isnan(SIMV.soil)) {
-    SIMV.soil = min(100.0f, SIMV.soil + (lastWaterEnd - pumpStart) / 1000.0f * 8);
-    readSensors();
-  }
 }
 
-const SimValues& sim() { return SIMV; }
-void setSim(const SimValues& v) {
-  bool was = SIMV.on;
-  if (pumpOn && was != v.on) stopPump();
-  SIMV = v;
-  readSensors();
-  if (was != v.on) logEvent(v.on ? "Имитация включена" : "Имитация выключена");
-}
-
-bool pumping() { return pumpOn; }
+bool isPumping() { return pumpOn; }
 uint32_t pumpLeftMs() { return pumpOn ? pumpDur - min(pumpDur, millis() - pumpStart) : 0; }
 int32_t lastWateredAgoS() { return everWatered ? (millis() - lastWaterEnd) / 1000 : -1; }
 uint16_t waterCount() { return waterCnt; }
 
-PlantState state() {
+PlantState getPlantState() {
   PlantState s;
   s.sensorError  = R.sensorError;
   s.pumping      = pumpOn;
@@ -228,7 +204,7 @@ static void addHistory(uint32_t now) {
   if (histCnt < HISTORY_LEN) histCnt++;
 }
 
-void begin() {
+void plantBegin() {
   loadSettings();
   if (HAS_PUMP) {
 #if PUMP_PWM
@@ -246,7 +222,7 @@ void begin() {
   logEvent("Горшок включён");
 }
 
-void update(uint32_t now) {
+void plantUpdate(uint32_t now) {
   if (pumpOn && (now - pumpStart >= pumpDur || now - pumpStart >= PUMP_MAX_SECONDS * 1000UL)) stopPump();
   pumpRamp(now);
 
@@ -263,5 +239,4 @@ void update(uint32_t now) {
   }
 
   if (histCnt == 0 || now - lastHist >= HISTORY_STEP_S * 1000UL) { lastHist = now; addHistory(now); }
-}
 }

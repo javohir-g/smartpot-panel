@@ -1,0 +1,26 @@
+name: Firmware
+
+on:
+  push:
+    paths: ["src/**", "include/**", "web/**", "tools/**", "platformio.ini", ".github/workflows/firmware.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('platformio.ini') }}
+      - run: pip install platformio
+      # real keys live only in your own include/secrets.h; CI checks that the code compiles
+      - name: Use example secrets
+        run: |
+          cp include/secrets.example.h include/secrets.h
+          echo '#define MQTT_WS_URL "wss://example.org:8443/mqtt"' >> include/secrets.h
+      - run: pio run

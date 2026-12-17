@@ -1,0 +1,7 @@
+{
+  "appId": "uz.ttpu.qpot",
+  "appName": "q.pot",
+  "webDir": "www",
+  "backgroundColor": "#111111",
+  "android": { "allowMixedContent": false }
+}
