@@ -36,6 +36,7 @@ const FORGET_AFTER = 24 * 3600e3;                                 // drop a pot 
 // ---------- MQTT side ----------
 const pots = new Map();   // topic -> {online, sensor, state, history, updated, asked}
 let brokerUp = false;
+let brokerError = "connecting…";   // last reason the broker link is down, shown in the API
 
 const client = mqtt.connect(MQTT_URL, {
   username: MQTT_USER, password: MQTT_PASS,
@@ -43,12 +44,17 @@ const client = mqtt.connect(MQTT_URL, {
   reconnectPeriod: 5000, connectTimeout: 10000, clean: true
 });
 client.on("connect", () => {
-  brokerUp = true;
+  brokerUp = true; brokerError = "";
   console.log("MQTT connected:", MQTT_URL);
   for (const t of pots.keys()) client.subscribe(t + "/#");   // after a reconnect
 });
-client.on("close", () => { if (brokerUp) console.log("MQTT disconnected"); brokerUp = false; });
-client.on("error", e => console.log("MQTT error:", e.message));
+client.on("close", () => {
+  if (brokerUp) console.log("MQTT disconnected");
+  else if (brokerError === "connecting…") brokerError = "no answer from the broker (timeout: port closed or host unreachable)";
+  brokerUp = false;
+});
+client.on("error", e => { brokerError = e.message; console.log("MQTT error:", e.message); });
+client.on("offline", () => { if (!brokerError) brokerError = "no connection to " + MQTT_URL; });
 client.on("message", (topic, buf) => {
   const i = topic.lastIndexOf("/"), base = topic.slice(0, i), leaf = topic.slice(i + 1);
   const p = pots.get(base);
@@ -141,7 +147,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/" && /text\/html/.test(req.headers.accept || "")) {
       res.writeHead(302, {Location: "/app/"}); return res.end();   // a person in a browser: show the page
     }
-    if (req.method === "GET" && url.pathname === "/") return send(res, 200, {ok: true, broker: brokerUp, pots: pots.size});
+    if (req.method === "GET" && url.pathname === "/") return send(res, 200, {ok: true, broker: brokerUp, brokerError: brokerUp ? undefined : brokerError, pots: pots.size});
 
     if (req.method === "GET" && url.pathname === "/api/pots") {
       const topics = url.searchParams.getAll("t").slice(0, 20);
@@ -154,7 +160,7 @@ const server = http.createServer(async (req, res) => {
         const p = pots.get(t);
         out[t] = p ? {online: p.online, sensor: p.sensor, state: p.state, history: p.history, updated: p.updated} : null;
       }
-      return send(res, 200, {broker: brokerUp, now: Date.now(), pots: out});
+      return send(res, 200, {broker: brokerUp, brokerError: brokerUp ? undefined : brokerError, now: Date.now(), pots: out});
     }
 
     if (req.method === "POST" && url.pathname === "/api/cmd") {
