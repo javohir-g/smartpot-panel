@@ -26,7 +26,7 @@ enum WifiState {
 const unsigned long CONNECT_TIMEOUT   = 20000;    // сколько ждать подключения
 const unsigned long RETRY_TIME        = 60000;    // в режиме настройки пробовать сохранённую сеть раз в минуту
 const unsigned long HOTSPOT_KEEP_TIME = 120000;   // точка доступа живёт ещё 2 мин после подключения
-const unsigned long ADDRESS_SHOW_TIME = 60000;    // сколько показывать QR для приложения после подключения
+const unsigned long ADDRESS_SHOW_TIME = 20000;    // сколько показывать QR для приложения после подключения
 
 // ---------- Переменные ----------
 DNSServer dnsServer;

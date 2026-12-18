@@ -102,7 +102,7 @@ void handleButton(unsigned long now) {
       if (addressScreenShown()) {
         hideAddress();         // QR уже на экране — закрыть
       } else {
-        showAddress(60000);    // QR для приложения q.pot на 60 с
+        showAddress(20000);    // QR для приложения q.pot на 20 с
       }
     } else if (held > SHORT_PRESS) {
       if (addressScreenShown()) {
