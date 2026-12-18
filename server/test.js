@@ -27,6 +27,12 @@ net.createServer(aedes.handle).listen(18830, async () => {
   r = await fetch(base + "/api/cmd", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({topic: T, cmd})});
   assert.strictEqual(r.status, 200); await new Promise(r => setTimeout(r, 300));
   assert.deepStrictEqual(gotCmd, cmd); console.log("command relayed ok");
+  const face = {action: "face", mood: "LOVE", ts: Date.now(), sig: "c".repeat(64)};
+  r = await fetch(base + "/api/cmd", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({topic: T, cmd: face})});
+  assert.strictEqual(r.status, 200); await new Promise(r => setTimeout(r, 300));
+  assert.deepStrictEqual(gotCmd, face); console.log("face command relayed ok");
+  r = await fetch(base + "/api/cmd", {method: "POST", body: JSON.stringify({topic: T, cmd: {action: "page", page: 9, ts: 1, sig: "c".repeat(64)}})});
+  assert.strictEqual(r.status, 400); console.log("bad page rejected");
   r = await fetch(base + "/api/cmd", {method: "POST", body: JSON.stringify({topic: T, cmd: {action: "rm -rf"}})});
   assert.strictEqual(r.status, 400); console.log("bad command rejected");
   // web page + MQTT over the /mqtt WebSocket bridge

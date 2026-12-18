@@ -19,6 +19,7 @@
 #include "web.h"
 #include "wifi_setup.h"
 #include "security.h"
+#include "info_panel.h"
 
 // ---------- Топики ----------
 const char* TOPIC_STATUS  = MQTT_BASE_TOPIC "/status";    // online / offline
@@ -30,6 +31,7 @@ const char* TOPIC_CMD     = MQTT_BASE_TOPIC "/cmd";       // команды от
 // ---------- Настройки времени ----------
 const unsigned long RECONNECT_TIME = 10000;      // повторить подключение через 10 с
 const unsigned long SEND_INTERVAL  = 5000;       // отправлять данные каждые 5 с
+const unsigned long FACE_SHOW_MS   = 15000;      // сколько держать эмоцию, выбранную в приложении
 const long long     MAX_CMD_AGE    = 120000;     // команда старше 2 минут не принимается
 
 // ---------- Переменные ----------
@@ -71,6 +73,7 @@ String makeStateJson() {
   doc["threshold"] = settings.thresholdPct;
   doc["pumpSeconds"] = settings.pumpSeconds;
   doc["pumpAvailable"] = pumpAvailable();
+  doc["page"] = currentPage();          // какой виджет сейчас на экране
   doc["timestamp"] = time(nullptr);     // секунды с 1970 года (время из NTP)
 
   String json;
@@ -196,6 +199,8 @@ void handleCommand(byte* payload, unsigned int length) {
   String signature = doc["sig"].as<String>();
   int seconds = 0;
   bool autoOn = false;
+  int faceMood = -1;
+  int page = -1;
 
   if (ts <= 0) {
     rejectCommand("нет времени ts");
@@ -220,6 +225,29 @@ void handleCommand(byte* payload, unsigned int length) {
     }
     autoOn = doc["on"];
     sprintf(text, "auto:%d:%lld", autoOn, ts);
+  } else if (action == "face") {
+    // показать эмоцию по имени, например HAPPY
+    String name = doc["mood"].as<String>();
+    for (int i = 0; i < MOOD_COUNT; i++) {
+      if (name == moodName((Mood)i)) faceMood = i;
+    }
+    if (faceMood < 0) {
+      rejectCommand("нет такой эмоции");
+      return;
+    }
+    snprintf(text, sizeof(text), "face:%s:%lld", moodName((Mood)faceMood), ts);
+  } else if (action == "page") {
+    // переключить виджет (страницу) на экране
+    if (!doc["page"].is<int>()) {
+      rejectCommand("для page нужен номер");
+      return;
+    }
+    page = doc["page"];
+    if (page < 0 || page >= P_COUNT) {
+      rejectCommand("нет такой страницы");
+      return;
+    }
+    sprintf(text, "page:%d:%lld", page, ts);
   } else {
     rejectCommand("неизвестная команда");
     return;
@@ -273,6 +301,12 @@ void handleCommand(byte* payload, unsigned int length) {
     } else {
       logEvent("Автополив выкл по MQTT");
     }
+  } else if (action == "face") {
+    forceMood((Mood)faceMood, FACE_SHOW_MS);
+    logEvent("Эмоция %s по MQTT", moodName((Mood)faceMood));
+  } else if (action == "page") {
+    setPage(page);
+    logEvent("Страница %d по MQTT", page);
   }
 
   sendData();   // сразу показать панели новое состояние

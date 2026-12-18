@@ -159,6 +159,7 @@ function render() {
     : live && st.pumpAvailable === false ? "No pump"
     : st.pumpSeconds ? st.pumpSeconds + " seconds" : "—";
   $("heroMood").textContent = live && st.mood ? (MOOD_EN[st.mood] || st.mood) : statusOf(d);
+  renderCtl(live);
   $("auto").disabled = !live;
   $("auto").setAttribute("aria-checked", st.auto ? "true" : "false");
   $("aSub").textContent = st.threshold != null ? `When soil drops below ${st.threshold}%` : "When the soil gets dry";
@@ -267,7 +268,8 @@ async function sign(msg) {
 async function send(cmd, text) {
   if (!pot().key && !(await askKey())) return;
   const ts = Date.now();
-  const str = cmd.action === "water" ? `water:${cmd.seconds}:${ts}` : cmd.action === "auto" ? `auto:${cmd.on ? 1 : 0}:${ts}` : `stop:${ts}`;
+  const str = cmd.action === "water" ? `water:${cmd.seconds}:${ts}` : cmd.action === "auto" ? `auto:${cmd.on ? 1 : 0}:${ts}`
+    : cmd.action === "face" ? `face:${cmd.mood}:${ts}` : cmd.action === "page" ? `page:${cmd.page}:${ts}` : `stop:${ts}`;
   try {
     const full = {...cmd, ts, sig: await sign(str)};
     if (MQTT_MODE) {
@@ -295,6 +297,26 @@ function askKey() {
 }
 $("water").onclick = () => st.pumping ? send({action: "stop"}, "Stopping…")
   : send({action: "water", seconds: Math.min(st.pumpSeconds || 4, C.maxSeconds || 20)}, "Watering started…");
+// ---------- Buttons for the pot screen: a face for 15 s, or which widget it shows ----------
+const FACE_BTNS = [["HAPPY", "😊"], ["LOVE", "🥰"], ["NEUTRAL", "😐"], ["THIRSTY", "🥺"], ["HOT", "🥵"],
+  ["COLD", "🥶"], ["SLEEP", "😴"], ["HELLO", "👋"]];
+const PAGE_BTNS = ["Sensors", "Clock", "Weather", "Plant", "Battery", "Wi-Fi"];   // same order as Page in the firmware
+FACE_BTNS.forEach(([m, e]) => {
+  const b = document.createElement("button");
+  b.className = "cb emo"; b.textContent = e; b.dataset.mood = m; b.setAttribute("aria-label", MOOD_EN[m] || m);
+  b.onclick = () => send({action: "face", mood: m}, `Showing ${e} for 15 seconds…`);
+  $("faceBtns").appendChild(b);
+});
+PAGE_BTNS.forEach((n, i) => {
+  const b = document.createElement("button");
+  b.className = "cb"; b.textContent = n; b.dataset.page = i;
+  b.onclick = () => send({action: "page", page: i}, `Switching to ${n}…`);
+  $("pageBtns").appendChild(b);
+});
+function renderCtl(live) {
+  document.querySelectorAll("#faceBtns .cb").forEach(b => { b.disabled = !live; b.setAttribute("aria-pressed", live && st.mood === b.dataset.mood ? "true" : "false"); });
+  document.querySelectorAll("#pageBtns .cb").forEach(b => { b.disabled = !live; b.setAttribute("aria-pressed", live && st.page === +b.dataset.page ? "true" : "false"); });
+}
 $("auto").onclick = () => send({action: "auto", on: !st.auto}, st.auto ? "Turning auto-watering off…" : "Turning auto-watering on…");
 
 // ---------- History and charts ----------

@@ -70,6 +70,16 @@ button{font-family:inherit}
 .btn:active{opacity:.75}
 .btn.stop{background:var(--red);color:#fff}
 .btn:disabled{opacity:.35;cursor:default}
+.ctl{flex:none;padding:12px 12px 12px 14px;border-radius:28px;background:var(--cell)}
+.ctlh{font-size:12px;font-weight:600;color:var(--label2);margin:0 0 8px 4px}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.chips::-webkit-scrollbar{display:none}
+.chips+.chips{margin-top:8px}
+.cb{flex:none;height:34px;padding:0 13px;border:0;border-radius:17px;background:var(--fill);color:#fff;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit}
+.cb.emo{min-width:42px;padding:0 8px;font-size:20px;line-height:34px}
+.cb[aria-pressed=true]{background:var(--lime);color:var(--ink)}
+.cb:active{opacity:.7}
+.cb:disabled{opacity:.35;cursor:default}
 .auto{display:flex;align-items:center;gap:12px;margin-top:10px;padding-top:10px;border-top:.5px solid var(--sep)}
 .auto .tx{flex:1;min-width:0}
 .auto b{display:block;font-size:15px;font-weight:600}

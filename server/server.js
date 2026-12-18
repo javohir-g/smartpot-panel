@@ -107,6 +107,8 @@ function validCmd(c) {
   if (!c || typeof c !== "object" || typeof c.ts !== "number" || !/^[0-9a-f]{64}$/.test(c.sig || "")) return false;
   if (c.action === "water") return Number.isInteger(c.seconds) && c.seconds > 0 && c.seconds <= 60;
   if (c.action === "auto") return typeof c.on === "boolean";
+  if (c.action === "face") return typeof c.mood === "string" && /^[A-Z_]{2,12}$/.test(c.mood);
+  if (c.action === "page") return Number.isInteger(c.page) && c.page >= 0 && c.page < 6;
   return c.action === "stop";
 }
 

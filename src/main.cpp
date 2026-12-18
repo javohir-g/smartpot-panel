@@ -42,9 +42,26 @@ Mood currentMood() {
   return mood;
 }
 
+// Эмоция, выбранная кнопкой в приложении: держится FACE_SHOW_MS, потом снова эмоция по датчикам
+Mood forcedMood = MOOD_HAPPY;
+unsigned long forcedUntil = 0;
+
+void forceMood(Mood m, unsigned long ms) {
+  forcedMood = m;
+  forcedUntil = millis() + ms;
+  if (forcedUntil == 0) forcedUntil = 1;
+  mood = m;                // сразу, чтобы горшок отправил новое состояние
+}
+
 // ---------- Выбор эмоции ----------
 
 Mood chooseMood(unsigned long now) {
+  // 0. Эмоция, выбранная в приложении
+  if (forcedUntil != 0) {
+    if ((long)(forcedUntil - now) > 0) return forcedMood;
+    forcedUntil = 0;
+  }
+
   // 1. Первые секунды после включения — "привет"
   if (now - startTime < HELLO_TIME) {
     return MOOD_HELLO;
